@@ -1,0 +1,89 @@
+import mongoose from 'mongoose';
+
+const createPriceLabel = (priceValue) => `Rs ${priceValue}`;
+
+const productSchema = new mongoose.Schema(
+  {
+    _id: {
+      type: String,
+      default: () => `prd-${Date.now()}`,
+    },
+    name: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    shortLabel: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    category: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    origin: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    weight: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    priceValue: {
+      type: Number,
+      required: true,
+    },
+    tagline: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    highlights: {
+      type: [String],
+      required: true,
+      default: [],
+    },
+    tone: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    imageGradient: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    description: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+    toJSON: {
+      virtuals: true,
+      transform: (_doc, ret) => {
+        delete ret._id;
+        return ret;
+      },
+    },
+  },
+);
+
+productSchema.virtual('price').get(function getPrice() {
+  return createPriceLabel(this.priceValue);
+});
+
+productSchema.pre('validate', function cleanHighlights() {
+  if (Array.isArray(this.highlights)) {
+    this.highlights = this.highlights.map((item) => String(item).trim()).filter(Boolean);
+  }
+});
+
+export default mongoose.model('Product', productSchema);

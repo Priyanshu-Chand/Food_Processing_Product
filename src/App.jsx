@@ -6,6 +6,7 @@ import Products from './pages/Products';
 import Contact from './pages/Contact';
 import Dashboard from './pages/Dashboard';
 import AdminProducts from './pages/AdminProducts';
+import AdminLogin from './pages/AdminLogin';
 import Inventory from './pages/Inventory';
 import Generator from './pages/Generator';
 import Packaging from './pages/Packaging';
@@ -31,6 +32,7 @@ export default function App() {
         <Route path="products" element={<Products />} />
         <Route path="contact" element={<Contact />} />
       </Route>
+      <Route path="/admin/login" element={<AdminLogin />} />
       <Route path="/admin" element={<AdminLayout />}>
         <Route index element={<Navigate replace to="/admin/dashboard" />} />
         <Route path="dashboard" element={<Dashboard />} />

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion';
 import { Link, NavLink } from 'react-router-dom';
-import { FiArrowRight, FiMessageCircle } from 'react-icons/fi';
+import { FiArrowRight, FiGrid, FiMessageCircle } from 'react-icons/fi';
 
 export default function Navbar() {
   return (
@@ -31,11 +31,21 @@ export default function Navbar() {
           <NavLink className="text-sm font-semibold text-ink/75 transition hover:text-primary" to="/contact">
             Contact
           </NavLink>
+          <NavLink className="text-sm font-semibold text-ink/75 transition hover:text-primary" to="/admin">
+            Admin
+          </NavLink>
         </nav>
 
         <div className="flex items-center gap-3">
           <NavLink
-            className="hidden rounded-full border border-primary/15 px-4 py-2 text-sm font-semibold text-primary transition hover:border-primary/30 hover:bg-primary/5 md:inline-flex"
+            className="hidden items-center gap-2 rounded-full border border-primary/15 px-4 py-2 text-sm font-semibold text-primary transition hover:border-primary/30 hover:bg-primary/5 sm:inline-flex"
+            to="/admin"
+          >
+            <FiGrid />
+            Admin Panel
+          </NavLink>
+          <NavLink
+            className="hidden rounded-full border border-primary/15 px-4 py-2 text-sm font-semibold text-primary transition hover:border-primary/30 hover:bg-primary/5 lg:inline-flex"
             to="/products"
           >
             Explore Products

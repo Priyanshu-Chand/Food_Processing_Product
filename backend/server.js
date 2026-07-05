@@ -1,28 +1,24 @@
 import cors from 'cors';
 import dotenv from 'dotenv';
 import express from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import connectDB from './config/db.js';
 import {
-  addFinishedGood,
-  addProduct,
-  addRawMaterial,
-  getAiSamples,
-  getDashboard,
-  getFinishedGoods,
-  getInventory,
-  getPackagingBriefs,
-  getProductById,
-  getProducts,
-  getRawMaterials,
-  removeFinishedGood,
-  removeProduct,
-  removeRawMaterial,
-  searchProducts,
-  updateFinishedGood,
-  updateProduct,
-  updateRawMaterial,
-} from './data/store.js';
+  initialFinishedGoods,
+  initialPackagingBriefs,
+  initialProducts,
+  initialRawMaterials,
+  initialSalesSeries,
+} from './data/seedData.js';
+import FinishedGood from './models/FinishedGood.js';
+import Product from './models/Product.js';
+import RawMaterial from './models/RawMaterial.js';
 
-dotenv.config();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
@@ -43,6 +39,57 @@ const sendSuccess = (res, data, statusCode = 200, meta = {}) =>
     data,
     meta,
   });
+
+const createPriceLabel = (priceValue) => `Rs ${priceValue}`;
+
+const toJson = (document) => document.toJSON();
+
+const getAdminCredentials = () => ({
+  username: process.env.ADMIN_USERNAME,
+  password: process.env.ADMIN_PASSWORD,
+});
+
+const isValidAdminCredentials = (username, password) => {
+  const credentials = getAdminCredentials();
+  return Boolean(
+    credentials.username &&
+      credentials.password &&
+      username === credentials.username &&
+      password === credentials.password,
+  );
+};
+
+const parseBasicAuth = (authorizationHeader = '') => {
+  if (!authorizationHeader.startsWith('Basic ')) {
+    return null;
+  }
+
+  try {
+    const decoded = Buffer.from(authorizationHeader.slice(6), 'base64').toString('utf8');
+    const separatorIndex = decoded.indexOf(':');
+    if (separatorIndex === -1) {
+      return null;
+    }
+
+    return {
+      username: decoded.slice(0, separatorIndex),
+      password: decoded.slice(separatorIndex + 1),
+    };
+  } catch {
+    return null;
+  }
+};
+
+const requireAdmin = (req, _res, next) => {
+  const credentials = parseBasicAuth(req.headers.authorization);
+
+  if (!credentials || !isValidAdminCredentials(credentials.username, credentials.password)) {
+    next(createHttpError(401, 'Admin authentication required.'));
+    return;
+  }
+
+  next();
+};
 
 const validateProductPayload = (payload, { partial = false } = {}) => {
   const requiredFields = [
@@ -120,6 +167,118 @@ const validateFinishedGoodsPayload = (payload, { partial = false } = {}) => {
   }
 };
 
+const normalizeProductPayload = (payload) => {
+  const normalizedPayload = { ...payload };
+
+  if ('priceValue' in normalizedPayload) {
+    normalizedPayload.priceValue = Number(normalizedPayload.priceValue);
+  }
+
+  if (Array.isArray(normalizedPayload.highlights)) {
+    normalizedPayload.highlights = normalizedPayload.highlights
+      .map((item) => String(item).trim())
+      .filter(Boolean);
+  }
+
+  return normalizedPayload;
+};
+
+const normalizeFinishedGoodPayload = (payload) => ({
+  ...payload,
+  shelfLifeDays:
+    payload.shelfLifeDays === undefined ? payload.shelfLifeDays : Number(payload.shelfLifeDays),
+});
+
+const getDaysLeft = (dateString) => {
+  const today = new Date();
+  const targetDate = new Date(dateString);
+  const difference = targetDate.setHours(0, 0, 0, 0) - today.setHours(0, 0, 0, 0);
+  return Math.ceil(difference / (1000 * 60 * 60 * 24));
+};
+
+const getStatusLabel = (daysLeft) => {
+  if (daysLeft < 7) {
+    return 'Critical';
+  }
+  if (daysLeft < 15) {
+    return 'Warning';
+  }
+  return 'Safe';
+};
+
+const getFinishedExpiryDate = (productionDate, shelfLifeDays) => {
+  const date = new Date(productionDate);
+  date.setDate(date.getDate() + Number(shelfLifeDays || 0));
+  return date.toISOString().slice(0, 10);
+};
+
+const buildCategoryMix = (products) => {
+  const counts = products.reduce((summary, product) => {
+    const key = product.category;
+    summary[key] = (summary[key] ?? 0) + 1;
+    return summary;
+  }, {});
+
+  return Object.entries(counts).map(([name, value]) => ({ name, value }));
+};
+
+const buildInventoryStatus = (rawMaterials, finishedGoods) => {
+  const statuses = [
+    ...rawMaterials.map((item) => getStatusLabel(getDaysLeft(item.expiryDate))),
+    ...finishedGoods.map((item) =>
+      getStatusLabel(getDaysLeft(getFinishedExpiryDate(item.productionDate, item.shelfLifeDays))),
+    ),
+  ];
+
+  return ['Safe', 'Warning', 'Critical'].map((label) => ({
+    name: label,
+    value: statuses.filter((status) => status === label).length,
+  }));
+};
+
+const buildDashboardStats = (products, rawMaterials, finishedGoods) => {
+  const latestSales = initialSalesSeries.at(-1) ?? { revenue: 0, orders: 0 };
+  const warningCount =
+    buildInventoryStatus(rawMaterials, finishedGoods).find((item) => item.name === 'Critical')?.value ?? 0;
+
+  return [
+    {
+      label: 'Total Products',
+      value: String(products.length),
+      delta: `${new Set(products.map((product) => product.category)).size} active categories`,
+    },
+    {
+      label: 'Monthly Revenue',
+      value: createPriceLabel(latestSales.revenue),
+      delta: '+18% from last month',
+    },
+    {
+      label: 'Waste Alerts',
+      value: `${warningCount}`,
+      delta: warningCount ? 'Critical inventory needs attention' : 'No critical stock today',
+    },
+    {
+      label: 'Orders',
+      value: String(latestSales.orders),
+      delta: 'Direct customer orders this month',
+    },
+  ];
+};
+
+const seedDatabase = async () => {
+  const [productCount, rawMaterialCount, finishedGoodCount] = await Promise.all([
+    Product.countDocuments(),
+    RawMaterial.countDocuments(),
+    FinishedGood.countDocuments(),
+  ]);
+
+  await Promise.all([
+    productCount === 0 ? Product.insertMany(initialProducts) : Promise.resolve(),
+    rawMaterialCount === 0 ? RawMaterial.insertMany(initialRawMaterials) : Promise.resolve(),
+    finishedGoodCount === 0 ? FinishedGood.insertMany(initialFinishedGoods) : Promise.resolve(),
+  ]);
+};
+
 app.get('/', (_req, res) => {
   sendSuccess(
     res,
@@ -144,8 +303,33 @@ app.get('/api/health', (_req, res) => {
   sendSuccess(res, { status: 'ok', port, timestamp: new Date().toISOString() });
 });
 
-app.get('/api/products', (_req, res) => {
-  const products = getProducts();
+app.post('/api/auth/login', (req, res) => {
+  const { username, password } = req.body ?? {};
+
+  if (!username || !password) {
+    throw createHttpError(400, 'Username and password are required.');
+  }
+
+  if (!isValidAdminCredentials(username, password)) {
+    throw createHttpError(401, 'Invalid admin credentials.');
+  }
+
+  sendSuccess(res, {
+    username,
+    role: 'admin',
+  });
+});
+
+app.get('/api/auth/verify', requireAdmin, (req, res) => {
+  const credentials = parseBasicAuth(req.headers.authorization);
+  sendSuccess(res, {
+    username: credentials.username,
+    role: 'admin',
+  });
+});
+
+app.get('/api/products', async (_req, res) => {
+  const products = await Product.find();
   sendSuccess(res, products, 200, {
     total: products.length,
     currency: 'INR',
@@ -153,21 +337,31 @@ app.get('/api/products', (_req, res) => {
   });
 });
 
-app.get('/api/products/search', (req, res) => {
+app.get('/api/products/search', async (req, res) => {
   const query = String(req.query.q ?? '').trim();
   if (!query) {
     throw createHttpError(400, 'Search query `q` is required.');
   }
 
-  const results = searchProducts(query);
+  const results = await Product.find({
+    $or: [
+      { name: { $regex: query, $options: 'i' } },
+      { shortLabel: { $regex: query, $options: 'i' } },
+      { category: { $regex: query, $options: 'i' } },
+      { origin: { $regex: query, $options: 'i' } },
+      { tagline: { $regex: query, $options: 'i' } },
+      { description: { $regex: query, $options: 'i' } },
+    ],
+  });
+
   sendSuccess(res, results, 200, {
     total: results.length,
     query,
   });
 });
 
-app.get('/api/products/:id', (req, res) => {
-  const product = getProductById(req.params.id);
+app.get('/api/products/:id', async (req, res) => {
+  const product = await Product.findById(req.params.id);
   if (!product) {
     throw createHttpError(404, 'Product not found.');
   }
@@ -175,15 +369,18 @@ app.get('/api/products/:id', (req, res) => {
   sendSuccess(res, product);
 });
 
-app.post('/api/products', (req, res) => {
+app.post('/api/products', requireAdmin, async (req, res) => {
   validateProductPayload(req.body);
-  const product = addProduct(req.body);
+  const product = await Product.create(normalizeProductPayload(req.body));
   sendSuccess(res, product, 201);
 });
 
-app.put('/api/products/:id', (req, res) => {
+app.put('/api/products/:id', requireAdmin, async (req, res) => {
   validateProductPayload(req.body, { partial: true });
-  const product = updateProduct(req.params.id, req.body);
+  const product = await Product.findByIdAndUpdate(req.params.id, normalizeProductPayload(req.body), {
+    new: true,
+    runValidators: true,
+  });
   if (!product) {
     throw createHttpError(404, 'Product not found.');
   }
@@ -191,8 +388,8 @@ app.put('/api/products/:id', (req, res) => {
   sendSuccess(res, product);
 });
 
-app.delete('/api/products/:id', (req, res) => {
-  const removed = removeProduct(req.params.id);
+app.delete('/api/products/:id', requireAdmin, async (req, res) => {
+  const removed = await Product.findByIdAndDelete(req.params.id);
   if (!removed) {
     throw createHttpError(404, 'Product not found.');
   }
@@ -200,35 +397,66 @@ app.delete('/api/products/:id', (req, res) => {
   res.status(204).send();
 });
 
-app.get('/api/dashboard', (_req, res) => {
-  sendSuccess(res, getDashboard(), 200, {
-    generatedAt: new Date().toISOString(),
-  });
+app.get('/api/dashboard', async (_req, res) => {
+  const [products, rawMaterials, finishedGoods] = await Promise.all([
+    Product.find(),
+    RawMaterial.find(),
+    FinishedGood.find(),
+  ]);
+  const productData = products.map(toJson);
+  const rawMaterialData = rawMaterials.map(toJson);
+  const finishedGoodData = finishedGoods.map(toJson);
+
+  sendSuccess(
+    res,
+    {
+      stats: buildDashboardStats(productData, rawMaterialData, finishedGoodData),
+      salesSeries: initialSalesSeries,
+      categoryMix: buildCategoryMix(productData),
+      inventoryStatus: buildInventoryStatus(rawMaterialData, finishedGoodData),
+    },
+    200,
+    {
+      generatedAt: new Date().toISOString(),
+    },
+  );
 });
 
-app.get('/api/inventory', (_req, res) => {
-  sendSuccess(res, getInventory(), 200, {
-    warehouse: 'Haldwani Unit',
-    refreshable: true,
-  });
+app.get('/api/inventory', async (_req, res) => {
+  const [rawMaterials, finishedGoods] = await Promise.all([RawMaterial.find(), FinishedGood.find()]);
+  sendSuccess(
+    res,
+    {
+      rawMaterials,
+      finishedGoods,
+    },
+    200,
+    {
+      warehouse: 'Haldwani Unit',
+      refreshable: true,
+    },
+  );
 });
 
-app.get('/api/inventory/raw-materials', (_req, res) => {
-  const entries = getRawMaterials();
+app.get('/api/inventory/raw-materials', async (_req, res) => {
+  const entries = await RawMaterial.find();
   sendSuccess(res, entries, 200, {
     total: entries.length,
   });
 });
 
-app.post('/api/inventory/raw-materials', (req, res) => {
+app.post('/api/inventory/raw-materials', requireAdmin, async (req, res) => {
   validateRawMaterialPayload(req.body);
-  const entry = addRawMaterial(req.body);
+  const entry = await RawMaterial.create(req.body);
   sendSuccess(res, entry, 201);
 });
 
-app.put('/api/inventory/raw-materials/:id', (req, res) => {
+app.put('/api/inventory/raw-materials/:id', requireAdmin, async (req, res) => {
   validateRawMaterialPayload(req.body, { partial: true });
-  const entry = updateRawMaterial(req.params.id, req.body);
+  const entry = await RawMaterial.findByIdAndUpdate(req.params.id, req.body, {
+    new: true,
+    runValidators: true,
+  });
   if (!entry) {
     throw createHttpError(404, 'Raw material entry not found.');
   }
@@ -236,8 +464,8 @@ app.put('/api/inventory/raw-materials/:id', (req, res) => {
   sendSuccess(res, entry);
 });
 
-app.delete('/api/inventory/raw-materials/:id', (req, res) => {
-  const removed = removeRawMaterial(req.params.id);
+app.delete('/api/inventory/raw-materials/:id', requireAdmin, async (req, res) => {
+  const removed = await RawMaterial.findByIdAndDelete(req.params.id);
   if (!removed) {
     throw createHttpError(404, 'Raw material entry not found.');
   }
@@ -245,22 +473,29 @@ app.delete('/api/inventory/raw-materials/:id', (req, res) => {
   res.status(204).send();
 });
 
-app.get('/api/inventory/finished-goods', (_req, res) => {
-  const entries = getFinishedGoods();
+app.get('/api/inventory/finished-goods', async (_req, res) => {
+  const entries = await FinishedGood.find();
   sendSuccess(res, entries, 200, {
     total: entries.length,
   });
 });
 
-app.post('/api/inventory/finished-goods', (req, res) => {
+app.post('/api/inventory/finished-goods', requireAdmin, async (req, res) => {
   validateFinishedGoodsPayload(req.body);
-  const entry = addFinishedGood(req.body);
+  const entry = await FinishedGood.create(normalizeFinishedGoodPayload(req.body));
   sendSuccess(res, entry, 201);
 });
 
-app.put('/api/inventory/finished-goods/:id', (req, res) => {
+app.put('/api/inventory/finished-goods/:id', requireAdmin, async (req, res) => {
   validateFinishedGoodsPayload(req.body, { partial: true });
-  const entry = updateFinishedGood(req.params.id, req.body);
+  const entry = await FinishedGood.findByIdAndUpdate(
+    req.params.id,
+    normalizeFinishedGoodPayload(req.body),
+    {
+      new: true,
+      runValidators: true,
+    },
+  );
   if (!entry) {
     throw createHttpError(404, 'Finished goods entry not found.');
   }
@@ -268,8 +503,8 @@ app.put('/api/inventory/finished-goods/:id', (req, res) => {
   sendSuccess(res, entry);
 });
 
-app.delete('/api/inventory/finished-goods/:id', (req, res) => {
-  const removed = removeFinishedGood(req.params.id);
+app.delete('/api/inventory/finished-goods/:id', requireAdmin, async (req, res) => {
+  const removed = await FinishedGood.findByIdAndDelete(req.params.id);
   if (!removed) {
     throw createHttpError(404, 'Finished goods entry not found.');
   }
@@ -278,14 +513,20 @@ app.delete('/api/inventory/finished-goods/:id', (req, res) => {
 });
 
 app.get('/api/packaging', (_req, res) => {
-  const packagingBriefs = getPackagingBriefs();
-  sendSuccess(res, packagingBriefs, 200, {
-    total: packagingBriefs.length,
+  sendSuccess(res, initialPackagingBriefs, 200, {
+    total: initialPackagingBriefs.length,
   });
 });
 
-app.get('/api/ai-samples', (_req, res) => {
-  const samples = getAiSamples();
+app.get('/api/ai-samples', async (_req, res) => {
+  const products = await Product.find();
+  const samples = products.map((product) => ({
+    name: product.name,
+    weight: product.weight,
+    tone: product.tone,
+    description: product.description,
+  }));
+
   sendSuccess(res, samples, 200, {
     total: samples.length,
   });
@@ -308,6 +549,13 @@ app.use((error, _req, res, _next) => {
   });
 });
 
-app.listen(port, () => {
-  console.log(`HimShakti API listening on http://localhost:${port}`);
-});
+const startServer = async () => {
+  await connectDB();
+  await seedDatabase();
+
+  app.listen(port, () => {
+    console.log(`HimShakti API listening on http://localhost:${port}`);
+  });
+};
+
+startServer();

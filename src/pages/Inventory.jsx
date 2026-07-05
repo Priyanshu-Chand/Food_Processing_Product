@@ -211,6 +211,7 @@ export default function Inventory() {
 
       if (modalState.mode === 'edit') {
         const response = await apiRequest(`/inventory/raw-materials/${modalState.editingId}`, {
+          auth: true,
           method: 'PUT',
           body: JSON.stringify(rawForm),
         });
@@ -219,6 +220,7 @@ export default function Inventory() {
         );
       } else {
         const response = await apiRequest('/inventory/raw-materials', {
+          auth: true,
           method: 'POST',
           body: JSON.stringify(rawForm),
         });
@@ -241,6 +243,7 @@ export default function Inventory() {
 
       if (modalState.mode === 'edit') {
         const response = await apiRequest(`/inventory/finished-goods/${modalState.editingId}`, {
+          auth: true,
           method: 'PUT',
           body: JSON.stringify(finishedForm),
         });
@@ -249,6 +252,7 @@ export default function Inventory() {
         );
       } else {
         const response = await apiRequest('/inventory/finished-goods', {
+          auth: true,
           method: 'POST',
           body: JSON.stringify(finishedForm),
         });
@@ -273,12 +277,14 @@ export default function Inventory() {
 
       if (entryType === 'raw') {
         await apiRequest(`/inventory/raw-materials/${entryId}`, {
+          auth: true,
           method: 'DELETE',
           headers: {},
         });
         setRawEntries((current) => current.filter((entry) => entry.id !== entryId));
       } else {
         await apiRequest(`/inventory/finished-goods/${entryId}`, {
+          auth: true,
           method: 'DELETE',
           headers: {},
         });
