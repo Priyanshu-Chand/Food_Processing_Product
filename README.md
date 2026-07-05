@@ -132,3 +132,7 @@ On startup, the backend checks the Product, RawMaterial, and FinishedGood collec
 - `DELETE /api/inventory/finished-goods/:id`
 - `GET /api/packaging`
 - `GET /api/ai-samples`
+
+## Database Schema
+
+![Database Schema](db.jpeg)
