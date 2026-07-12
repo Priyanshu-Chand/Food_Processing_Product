@@ -1,15 +1,17 @@
-import { clearAdminAuthToken, getAdminAuthToken } from './adminAuth';
+import { clearAuthToken, getAuthToken } from './adminAuth';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:5000/api';
 
+export { API_BASE_URL };
+
 export async function apiRequest(path, options = {}) {
   const { auth = false, ...fetchOptions } = options;
-  const authToken = auth ? getAdminAuthToken() : null;
+  const authToken = auth ? getAuthToken() : null;
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     headers: {
       'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: authToken } : {}),
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       ...(fetchOptions.headers ?? {}),
     },
     ...fetchOptions,
@@ -20,7 +22,7 @@ export async function apiRequest(path, options = {}) {
 
   if (!response.ok) {
     if (response.status === 401 && auth) {
-      clearAdminAuthToken();
+      clearAuthToken();
     }
     throw new Error(payload?.error?.message ?? 'Request failed. Please try again.');
   }

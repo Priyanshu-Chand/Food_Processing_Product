@@ -8,6 +8,7 @@ Full-stack React and Express platform for HimShakti food product growth workflow
 - Backend: Node.js, Express
 - Database: MongoDB Atlas
 - ODM: Mongoose
+- Authentication: JWT, bcrypt, Passport Google OAuth
 
 ## Why MongoDB
 
@@ -20,8 +21,11 @@ Create `backend/.env` in the backend folder using this format:
 ```env
 MONGO_URI=your_connection_string_here
 PORT=5000
-ADMIN_USERNAME=your_admin_username
-ADMIN_PASSWORD=your_admin_password
+JWT_SECRET=replace_with_a_long_random_secret
+FRONTEND_ORIGIN=http://localhost:5173
+GOOGLE_CLIENT_ID=your_google_client_id
+GOOGLE_CLIENT_SECRET=your_google_client_secret
+GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
 ```
 
 Install and start the backend:
@@ -34,7 +38,21 @@ npm run dev
 
 The API runs at `http://localhost:5000` and keeps the existing frontend API paths under `/api`.
 
-Admin routes use credentials from `backend/.env`. The frontend login page at `/admin/login` verifies the username and password with the backend, and admin create, update, and delete requests include those credentials for server-side validation.
+Authentication uses MongoDB users, bcrypt password hashing with 10 salt rounds, and JWTs that expire after 7 days. Register at `/register`, log in at `/login`, and the frontend stores the issued JWT in localStorage. Protected admin routes redirect unauthenticated users to `/login`; logout removes the token and returns to `/login`.
+
+Dashboard, inventory, packaging, AI samples, and write operations for products and inventory require an `Authorization: Bearer <token>` header. Public product catalog reads remain available for the customer storefront.
+
+Registration and login are validated with `express-validator` and rate-limited to 5 requests per 15 minutes per IP.
+
+## Google OAuth Setup
+
+Create Google OAuth credentials in Google Cloud Console and add this redirect URI:
+
+```text
+http://localhost:5000/api/auth/google/callback
+```
+
+Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` in `backend/.env`. The login and register pages include Google sign-in. After a successful Google login, the backend creates or finds the user in MongoDB, issues a JWT, and redirects to the frontend callback route.
 
 ## Frontend Setup
 
@@ -89,6 +107,17 @@ Stores production stock ready for sale or dispatch.
 - `shelfLifeDays`
 - `timestamps`
 
+### User
+
+Stores local and Google OAuth users for authenticated access.
+
+- `name`
+- `email`
+- `password`
+- `googleId`
+- `provider`
+- `timestamps`
+
 ## Schema Diagram
 
 ```text
@@ -120,6 +149,11 @@ On startup, the backend checks the Product, RawMaterial, and FinishedGood collec
 - `POST /api/products`
 - `PUT /api/products/:id`
 - `DELETE /api/products/:id`
+- `POST /api/auth/register`
+- `POST /api/auth/login`
+- `GET /api/auth/verify`
+- `GET /api/auth/google`
+- `GET /api/auth/google/callback`
 - `GET /api/dashboard`
 - `GET /api/inventory`
 - `GET /api/inventory/raw-materials`

@@ -1,17 +1,17 @@
-const ADMIN_AUTH_KEY = 'himshakti-admin-auth';
+const AUTH_TOKEN_KEY = 'himshakti-auth-token';
 
-export function createAdminAuthToken(username, password) {
-  return `Basic ${window.btoa(`${username}:${password}`)}`;
+export function getAuthToken() {
+  return window.localStorage.getItem(AUTH_TOKEN_KEY);
 }
 
-export function getAdminAuthToken() {
-  return window.localStorage.getItem(ADMIN_AUTH_KEY);
+export function setAuthToken(token) {
+  window.localStorage.setItem(AUTH_TOKEN_KEY, token);
 }
 
-export function setAdminAuthToken(token) {
-  window.localStorage.setItem(ADMIN_AUTH_KEY, token);
+export function clearAuthToken() {
+  window.localStorage.removeItem(AUTH_TOKEN_KEY);
 }
 
-export function clearAdminAuthToken() {
-  window.localStorage.removeItem(ADMIN_AUTH_KEY);
-}
+export const getAdminAuthToken = getAuthToken;
+export const setAdminAuthToken = setAuthToken;
+export const clearAdminAuthToken = clearAuthToken;

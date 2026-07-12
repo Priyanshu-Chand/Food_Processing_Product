@@ -1,9 +1,15 @@
 import cors from 'cors';
+import bcrypt from 'bcrypt';
 import dotenv from 'dotenv';
 import express from 'express';
+import jwt from 'jsonwebtoken';
+import passport from 'passport';
 import path from 'path';
+import rateLimit from 'express-rate-limit';
+import { body, validationResult } from 'express-validator';
 import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
+import configurePassport from './config/passport.js';
 import {
   initialFinishedGoods,
   initialPackagingBriefs,
@@ -14,6 +20,8 @@ import {
 import FinishedGood from './models/FinishedGood.js';
 import Product from './models/Product.js';
 import RawMaterial from './models/RawMaterial.js';
+import User from './models/User.js';
+import verifyToken from './middleware/verifyToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -22,9 +30,24 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
+const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+const isGoogleOAuthConfigured = configurePassport(passport);
 
-app.use(cors());
+app.use(
+  cors({
+    origin(origin, callback) {
+      if (!origin || origin === frontendOrigin) {
+        callback(null, true);
+        return;
+      }
+
+      callback(createHttpError(403, 'Origin is not allowed by CORS policy.'));
+    },
+    credentials: true,
+  }),
+);
 app.use(express.json());
+app.use(passport.initialize());
 
 const createHttpError = (statusCode, message, details) => {
   const error = new Error(message);
@@ -44,52 +67,89 @@ const createPriceLabel = (priceValue) => `Rs ${priceValue}`;
 
 const toJson = (document) => document.toJSON();
 
-const getAdminCredentials = () => ({
-  username: process.env.ADMIN_USERNAME,
-  password: process.env.ADMIN_PASSWORD,
+const requireAdmin = verifyToken;
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: {
+      message: 'Too many authentication attempts. Please try again later.',
+      details: null,
+    },
+  },
 });
 
-const isValidAdminCredentials = (username, password) => {
-  const credentials = getAdminCredentials();
-  return Boolean(
-    credentials.username &&
-      credentials.password &&
-      username === credentials.username &&
-      password === credentials.password,
+const getJwtSecret = () => {
+  if (!process.env.JWT_SECRET) {
+    throw createHttpError(500, 'JWT_SECRET is not configured.');
+  }
+
+  return process.env.JWT_SECRET;
+};
+
+const createAuthToken = (user) =>
+  jwt.sign(
+    {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+    },
+    getJwtSecret(),
+    { expiresIn: '7d' },
   );
+
+const serializeAuthUser = (user) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  provider: user.provider,
+});
+
+const sendAuthSuccess = (res, user) => {
+  const token = createAuthToken(user);
+
+  sendSuccess(res, {
+    token,
+    user: serializeAuthUser(user),
+  });
 };
 
-const parseBasicAuth = (authorizationHeader = '') => {
-  if (!authorizationHeader.startsWith('Basic ')) {
-    return null;
-  }
+const handleValidationErrors = (req, _res, next) => {
+  const errors = validationResult(req);
 
-  try {
-    const decoded = Buffer.from(authorizationHeader.slice(6), 'base64').toString('utf8');
-    const separatorIndex = decoded.indexOf(':');
-    if (separatorIndex === -1) {
-      return null;
-    }
-
-    return {
-      username: decoded.slice(0, separatorIndex),
-      password: decoded.slice(separatorIndex + 1),
-    };
-  } catch {
-    return null;
-  }
-};
-
-const requireAdmin = (req, _res, next) => {
-  const credentials = parseBasicAuth(req.headers.authorization);
-
-  if (!credentials || !isValidAdminCredentials(credentials.username, credentials.password)) {
-    next(createHttpError(401, 'Admin authentication required.'));
+  if (!errors.isEmpty()) {
+    next(
+      createHttpError(
+        400,
+        'Validation failed.',
+        errors.array().map((error) => ({
+          field: error.path,
+          message: error.msg,
+        })),
+      ),
+    );
     return;
   }
 
   next();
 };
+
+const registerValidation = [
+  body('name').trim().notEmpty().withMessage('Name is required.'),
+  body('email').isEmail().withMessage('A valid email is required.').normalizeEmail(),
+  body('password')
+    .isLength({ min: 8 })
+    .withMessage('Password must be at least 8 characters long.'),
+];
+
+const loginValidation = [
+  body('email').isEmail().withMessage('A valid email is required.').normalizeEmail(),
+  body('password').notEmpty().withMessage('Password is required.'),
+];
 
 const validateProductPayload = (payload, { partial = false } = {}) => {
   const requiredFields = [
@@ -287,6 +347,9 @@ app.get('/', (_req, res) => {
       endpoints: [
         '/api/products',
         '/api/products/search?q=juice',
+        '/api/auth/register',
+        '/api/auth/login',
+        '/api/auth/google',
         '/api/dashboard',
         '/api/inventory',
         '/api/inventory/raw-materials',
@@ -303,28 +366,87 @@ app.get('/api/health', (_req, res) => {
   sendSuccess(res, { status: 'ok', port, timestamp: new Date().toISOString() });
 });
 
-app.post('/api/auth/login', (req, res) => {
-  const { username, password } = req.body ?? {};
+app.post(
+  '/api/auth/register',
+  authLimiter,
+  registerValidation,
+  handleValidationErrors,
+  async (req, res) => {
+    const { name, email, password } = req.body;
+    const normalizedEmail = email.toLowerCase();
+    const existingUser = await User.findOne({ email: normalizedEmail });
 
-  if (!username || !password) {
-    throw createHttpError(400, 'Username and password are required.');
+    if (existingUser) {
+      throw createHttpError(400, 'Email is already registered.');
+    }
+
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const user = await User.create({
+      name,
+      email: normalizedEmail,
+      password: hashedPassword,
+      provider: 'local',
+    });
+
+    sendAuthSuccess(res, user);
+  },
+);
+
+app.post(
+  '/api/auth/login',
+  authLimiter,
+  loginValidation,
+  handleValidationErrors,
+  async (req, res) => {
+    const { email, password } = req.body;
+    const user = await User.findOne({ email: email.toLowerCase() });
+
+    if (!user || !user.password) {
+      throw createHttpError(401, 'Invalid email or password.');
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.password);
+
+    if (!isPasswordValid) {
+      throw createHttpError(401, 'Invalid email or password.');
+    }
+
+    sendAuthSuccess(res, user);
+  },
+);
+
+app.get('/api/auth/google', (req, res, next) => {
+  if (!isGoogleOAuthConfigured) {
+    next(createHttpError(503, 'Google OAuth is not configured.'));
+    return;
   }
 
-  if (!isValidAdminCredentials(username, password)) {
-    throw createHttpError(401, 'Invalid admin credentials.');
-  }
-
-  sendSuccess(res, {
-    username,
-    role: 'admin',
-  });
+  passport.authenticate('google', {
+    scope: ['profile', 'email'],
+    session: false,
+  })(req, res, next);
 });
 
-app.get('/api/auth/verify', requireAdmin, (req, res) => {
-  const credentials = parseBasicAuth(req.headers.authorization);
+app.get('/api/auth/google/callback', (req, res, next) => {
+  if (!isGoogleOAuthConfigured) {
+    next(createHttpError(503, 'Google OAuth is not configured.'));
+    return;
+  }
+
+  passport.authenticate('google', {
+    session: false,
+    failureRedirect: `${frontendOrigin}/login?error=google`,
+  })(req, res, next);
+}, (req, res) => {
+  const token = createAuthToken(req.user);
+  const redirectUrl = new URL('/auth/google/success', frontendOrigin);
+  redirectUrl.searchParams.set('token', token);
+  res.redirect(redirectUrl.toString());
+});
+
+app.get('/api/auth/verify', verifyToken, (req, res) => {
   sendSuccess(res, {
-    username: credentials.username,
-    role: 'admin',
+    user: req.user,
   });
 });
 
@@ -397,7 +519,7 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   res.status(204).send();
 });
 
-app.get('/api/dashboard', async (_req, res) => {
+app.get('/api/dashboard', verifyToken, async (_req, res) => {
   const [products, rawMaterials, finishedGoods] = await Promise.all([
     Product.find(),
     RawMaterial.find(),
@@ -422,7 +544,7 @@ app.get('/api/dashboard', async (_req, res) => {
   );
 });
 
-app.get('/api/inventory', async (_req, res) => {
+app.get('/api/inventory', verifyToken, async (_req, res) => {
   const [rawMaterials, finishedGoods] = await Promise.all([RawMaterial.find(), FinishedGood.find()]);
   sendSuccess(
     res,
@@ -438,7 +560,7 @@ app.get('/api/inventory', async (_req, res) => {
   );
 });
 
-app.get('/api/inventory/raw-materials', async (_req, res) => {
+app.get('/api/inventory/raw-materials', verifyToken, async (_req, res) => {
   const entries = await RawMaterial.find();
   sendSuccess(res, entries, 200, {
     total: entries.length,
@@ -473,7 +595,7 @@ app.delete('/api/inventory/raw-materials/:id', requireAdmin, async (req, res) =>
   res.status(204).send();
 });
 
-app.get('/api/inventory/finished-goods', async (_req, res) => {
+app.get('/api/inventory/finished-goods', verifyToken, async (_req, res) => {
   const entries = await FinishedGood.find();
   sendSuccess(res, entries, 200, {
     total: entries.length,
@@ -512,13 +634,13 @@ app.delete('/api/inventory/finished-goods/:id', requireAdmin, async (req, res) =
   res.status(204).send();
 });
 
-app.get('/api/packaging', (_req, res) => {
+app.get('/api/packaging', verifyToken, (_req, res) => {
   sendSuccess(res, initialPackagingBriefs, 200, {
     total: initialPackagingBriefs.length,
   });
 });
 
-app.get('/api/ai-samples', async (_req, res) => {
+app.get('/api/ai-samples', verifyToken, async (_req, res) => {
   const products = await Product.find();
   const samples = products.map((product) => ({
     name: product.name,
@@ -537,6 +659,17 @@ app.use((_req, _res, next) => {
 });
 
 app.use((error, _req, res, _next) => {
+  if (error.code === 11000 && error.keyPattern?.email) {
+    res.status(400).json({
+      success: false,
+      error: {
+        message: 'Email is already registered.',
+        details: null,
+      },
+    });
+    return;
+  }
+
   const statusCode = error.statusCode || 500;
   const message = error.message || 'Internal server error.';
 

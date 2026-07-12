@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { FiBell, FiBox, FiCpu, FiDroplet, FiHome, FiLogOut, FiPackage, FiPieChart, FiSearch } from 'react-icons/fi';
 import Sidebar from '../components/Sidebar';
-import { clearAdminAuthToken, getAdminAuthToken } from '../lib/adminAuth';
+import { clearAuthToken, getAuthToken } from '../lib/adminAuth';
 import { apiRequest } from '../lib/api';
 
 const pageMeta = {
@@ -45,10 +45,10 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const meta = pageMeta[location.pathname] ?? pageMeta['/admin/dashboard'];
-  const [authStatus, setAuthStatus] = useState(() => (getAdminAuthToken() ? 'checking' : 'unauthenticated'));
+  const [authStatus, setAuthStatus] = useState(() => (getAuthToken() ? 'checking' : 'unauthenticated'));
 
   useEffect(() => {
-    if (!getAdminAuthToken()) {
+    if (!getAuthToken()) {
       setAuthStatus('unauthenticated');
       return;
     }
@@ -66,12 +66,12 @@ export default function AdminLayout() {
   }, []);
 
   const handleLogout = () => {
-    clearAdminAuthToken();
-    navigate('/admin/login', { replace: true });
+    clearAuthToken();
+    navigate('/login', { replace: true });
   };
 
   if (authStatus === 'unauthenticated') {
-    return <Navigate replace to="/admin/login" />;
+    return <Navigate replace to="/login" />;
   }
 
   if (authStatus === 'checking') {

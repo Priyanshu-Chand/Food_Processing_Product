@@ -15,7 +15,7 @@ export default function Dashboard() {
     salesSeries: [],
     categoryMix: [],
     inventoryStatus: [],
-  });
+  }, { auth: true });
   const {
     data: products,
     isLoading: productsLoading,

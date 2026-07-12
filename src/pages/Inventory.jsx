@@ -130,7 +130,7 @@ export default function Inventory() {
       try {
         setIsLoading(true);
         setPageError('');
-        const response = await apiRequest('/inventory');
+        const response = await apiRequest('/inventory', { auth: true });
         setRawEntries(response.data.rawMaterials);
         setFinishedEntries(response.data.finishedGoods);
       } catch (requestError) {

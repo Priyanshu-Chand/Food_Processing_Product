@@ -1,4 +1,5 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
+import ProtectedRoute from './components/ProtectedRoute';
 import AdminLayout from './layouts/AdminLayout';
 import CustomerLayout from './layouts/CustomerLayout';
 import Home from './pages/Home';
@@ -6,7 +7,9 @@ import Products from './pages/Products';
 import Contact from './pages/Contact';
 import Dashboard from './pages/Dashboard';
 import AdminProducts from './pages/AdminProducts';
-import AdminLogin from './pages/AdminLogin';
+import Login from './pages/Login';
+import Register from './pages/Register';
+import GoogleAuthSuccess from './pages/GoogleAuthSuccess';
 import Inventory from './pages/Inventory';
 import Generator from './pages/Generator';
 import Packaging from './pages/Packaging';
@@ -32,8 +35,18 @@ export default function App() {
         <Route path="products" element={<Products />} />
         <Route path="contact" element={<Contact />} />
       </Route>
-      <Route path="/admin/login" element={<AdminLogin />} />
-      <Route path="/admin" element={<AdminLayout />}>
+      <Route path="/login" element={<Login />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/auth/google/success" element={<GoogleAuthSuccess />} />
+      <Route path="/admin/login" element={<Navigate replace to="/login" />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute>
+            <AdminLayout />
+          </ProtectedRoute>
+        }
+      >
         <Route index element={<Navigate replace to="/admin/dashboard" />} />
         <Route path="dashboard" element={<Dashboard />} />
         <Route path="products" element={<AdminProducts />} />

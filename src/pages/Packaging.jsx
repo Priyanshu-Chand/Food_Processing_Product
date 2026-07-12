@@ -5,7 +5,9 @@ import Loader from '../components/Loader';
 import useApiResource from '../hooks/useApiResource';
 
 export default function Packaging() {
-  const { data: packagingBriefs, isLoading, error, refetch } = useApiResource('/packaging', []);
+  const { data: packagingBriefs, isLoading, error, refetch } = useApiResource('/packaging', [], {
+    auth: true,
+  });
 
   if (isLoading) {
     return <Loader message="Loading packaging briefs from the backend." />;

@@ -38,7 +38,9 @@ export default function Generator() {
   const [output, setOutput] = useState(() => generateDescription(form));
   const [isEditing, setIsEditing] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { data: aiSampleProducts, isLoading, error, refetch } = useApiResource('/ai-samples', []);
+  const { data: aiSampleProducts, isLoading, error, refetch } = useApiResource('/ai-samples', [], {
+    auth: true,
+  });
 
   const handleGenerate = () => {
     startTransition(() => {

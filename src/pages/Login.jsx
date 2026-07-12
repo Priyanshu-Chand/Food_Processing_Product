@@ -1,0 +1,116 @@
+import { useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { FiLock } from 'react-icons/fi';
+import Button from '../components/Button';
+import { getAuthToken, setAuthToken } from '../lib/adminAuth';
+import { apiRequest, API_BASE_URL } from '../lib/api';
+
+export default function Login() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTo = location.state?.from?.pathname || '/admin/dashboard';
+  const [formState, setFormState] = useState({
+    email: '',
+    password: '',
+  });
+  const [error, setError] = useState(
+    new URLSearchParams(location.search).get('error') === 'google'
+      ? 'Google login was cancelled or failed.'
+      : '',
+  );
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  if (getAuthToken()) {
+    return <Navigate replace to={redirectTo} />;
+  }
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+
+    try {
+      setIsSubmitting(true);
+      setError('');
+
+      const response = await apiRequest('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(formState),
+      });
+
+      setAuthToken(response.data.token);
+      navigate(redirectTo, { replace: true });
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-background px-5 py-10 text-ink">
+      <div className="mx-auto flex min-h-[calc(100vh-5rem)] max-w-md items-center">
+        <section className="glass-card w-full p-6">
+          <div className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-2xl text-white shadow-lg shadow-primary/20">
+            <FiLock />
+          </div>
+          <p className="subtle-label mt-6">HimShakti Secure Access</p>
+          <h1 className="mt-2 font-display text-4xl text-primary">Login</h1>
+          <p className="mt-3 text-sm leading-6 text-ink/70">
+            Sign in to access dashboard, inventory, packaging, and growth tools.
+          </p>
+
+          {error ? (
+            <div className="mt-5 rounded-[22px] border border-red-200 bg-red-50/80 px-4 py-3 text-sm text-red-700">
+              {error}
+            </div>
+          ) : null}
+
+          <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-primary">Email</span>
+              <input
+                autoComplete="email"
+                className="w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm outline-none transition focus:border-primary/25 focus:bg-white"
+                onChange={(event) => setFormState((current) => ({ ...current, email: event.target.value }))}
+                required
+                type="email"
+                value={formState.email}
+              />
+            </label>
+            <label className="block">
+              <span className="mb-2 block text-sm font-semibold text-primary">Password</span>
+              <input
+                autoComplete="current-password"
+                className="w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm outline-none transition focus:border-primary/25 focus:bg-white"
+                onChange={(event) => setFormState((current) => ({ ...current, password: event.target.value }))}
+                required
+                type="password"
+                value={formState.password}
+              />
+            </label>
+            <Button className="w-full" disabled={isSubmitting} type="submit" variant="accent">
+              {isSubmitting ? 'Checking...' : 'Login'}
+            </Button>
+          </form>
+
+          <div className="mt-4 grid gap-3">
+            <Button
+              className="w-full"
+              onClick={() => {
+                window.location.href = `${API_BASE_URL}/auth/google`;
+              }}
+              variant="secondary"
+            >
+              Continue with Google
+            </Button>
+            <p className="text-center text-sm text-ink/65">
+              New to HimShakti?{' '}
+              <Link className="font-semibold text-primary" to="/register">
+                Create an account
+              </Link>
+            </p>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
