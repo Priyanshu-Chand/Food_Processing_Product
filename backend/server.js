@@ -10,6 +10,7 @@ import { body, validationResult } from 'express-validator';
 import { fileURLToPath } from 'url';
 import connectDB from './config/db.js';
 import configurePassport from './config/passport.js';
+import aiRoutes from './routes/aiRoutes.js';
 import {
   initialFinishedGoods,
   initialPackagingBriefs,
@@ -356,6 +357,8 @@ app.get('/', (_req, res) => {
         '/api/inventory/finished-goods',
         '/api/packaging',
         '/api/ai-samples',
+        '/api/ai/product-description',
+        '/api/ai/chat',
       ],
     },
     200,
@@ -639,6 +642,8 @@ app.get('/api/packaging', verifyToken, (_req, res) => {
     total: initialPackagingBriefs.length,
   });
 });
+
+app.use('/api/ai', aiRoutes);
 
 app.get('/api/ai-samples', verifyToken, async (_req, res) => {
   const products = await Product.find();

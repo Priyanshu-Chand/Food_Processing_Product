@@ -64,7 +64,7 @@ export default function Register() {
               <span className="mb-2 block text-sm font-semibold text-primary">Name</span>
               <input
                 autoComplete="name"
-                className="w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm outline-none transition focus:border-primary/25 focus:bg-white"
+                className="auth-input w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm text-ink placeholder:text-ink/50 outline-none transition focus:border-primary/25 focus:bg-white"
                 onChange={(event) => setFormState((current) => ({ ...current, name: event.target.value }))}
                 required
                 type="text"
@@ -75,7 +75,7 @@ export default function Register() {
               <span className="mb-2 block text-sm font-semibold text-primary">Email</span>
               <input
                 autoComplete="email"
-                className="w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm outline-none transition focus:border-primary/25 focus:bg-white"
+                className="auth-input w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm text-ink placeholder:text-ink/50 outline-none transition focus:border-primary/25 focus:bg-white"
                 onChange={(event) => setFormState((current) => ({ ...current, email: event.target.value }))}
                 required
                 type="email"
@@ -86,7 +86,7 @@ export default function Register() {
               <span className="mb-2 block text-sm font-semibold text-primary">Password</span>
               <input
                 autoComplete="new-password"
-                className="w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm outline-none transition focus:border-primary/25 focus:bg-white"
+                className="auth-input w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm text-ink placeholder:text-ink/50 outline-none transition focus:border-primary/25 focus:bg-white"
                 minLength={8}
                 onChange={(event) => setFormState((current) => ({ ...current, password: event.target.value }))}
                 required

@@ -26,6 +26,8 @@ FRONTEND_ORIGIN=http://localhost:5173
 GOOGLE_CLIENT_ID=your_google_client_id
 GOOGLE_CLIENT_SECRET=your_google_client_secret
 GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
+GEMINI_API_KEY=your_gemini_api_key_here
+GEMINI_MODEL=gemini-3.5-flash
 ```
 
 Install and start the backend:
@@ -166,6 +168,8 @@ On startup, the backend checks the Product, RawMaterial, and FinishedGood collec
 - `DELETE /api/inventory/finished-goods/:id`
 - `GET /api/packaging`
 - `GET /api/ai-samples`
+- `POST /api/ai/product-description` (authenticated; accepts `productName`, `ingredients`, `weight`, `features`, and `tone`)
+- `POST /api/ai/chat` (public, rate-limited; accepts a `question` and answers in English and Hindi using the product catalog)
 
 ## Database Schema
 

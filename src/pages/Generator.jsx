@@ -1,11 +1,12 @@
 import { motion } from 'framer-motion';
-import { startTransition, useState } from 'react';
+import { useState } from 'react';
 import { FiCopy, FiEdit3, FiRefreshCw, FiZap } from 'react-icons/fi';
 import Button from '../components/Button';
 import ErrorState from '../components/ErrorState';
 import Loader from '../components/Loader';
 import useApiResource from '../hooks/useApiResource';
 import useLocalStorage from '../hooks/useLocalStorage';
+import { apiRequest } from '../lib/api';
 
 const initialForm = {
   productName: 'Mandua Cookies',
@@ -33,20 +34,47 @@ function generateDescription({ productName, ingredients, weight, features, tone 
   return `${productName} is a premium Himalayan product in a ${weight} pack, crafted with ${ingredients}. It is positioned as a refined direct-to-customer offering with elevated storytelling, ingredient confidence, and a polished lifestyle appeal. Signature strengths include ${featureList}, making it ideal for aspirational gifting and conscious premium consumption.`;
 }
 
+function formatGeneratedContent({ title, description, sellingPoints }) {
+  return `${title}\n\n${description}\n\nKey selling points:\n${sellingPoints
+    .map((point) => `• ${point}`)
+    .join('\n')}`;
+}
+
 export default function Generator() {
   const [form, setForm] = useLocalStorage('himshakti-generator-form', initialForm);
   const [output, setOutput] = useState(() => generateDescription(form));
   const [isEditing, setIsEditing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [toast, setToast] = useState('');
   const { data: aiSampleProducts, isLoading, error, refetch } = useApiResource('/ai-samples', [], {
     auth: true,
   });
 
-  const handleGenerate = () => {
-    startTransition(() => {
-      setOutput(generateDescription(form));
+  const handleGenerate = async (nextForm = form) => {
+    setIsGenerating(true);
+    setToast('');
+
+    try {
+      const response = await apiRequest('/ai/product-description', {
+        method: 'POST',
+        auth: true,
+        body: JSON.stringify(nextForm),
+      });
+      const generated = response.data;
+      setOutput(
+        formatGeneratedContent({
+          title: generated.title || generated.tagline || nextForm.productName,
+          description: generated.description,
+          sellingPoints: generated.sellingPoints || generated.highlights || [],
+        }),
+      );
       setIsEditing(false);
-    });
+    } catch (generationError) {
+      setToast(generationError.message);
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   const handleRegenerate = () => {
@@ -54,10 +82,7 @@ export default function Generator() {
       form.tone === 'premium' ? 'health' : form.tone === 'health' ? 'traditional' : 'premium';
     const nextForm = { ...form, tone: swappedTone };
     setForm(nextForm);
-    startTransition(() => {
-      setOutput(generateDescription(nextForm));
-      setIsEditing(false);
-    });
+    handleGenerate(nextForm);
   };
 
   const handleCopy = async () => {
@@ -75,7 +100,19 @@ export default function Generator() {
   }
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
+    <div className="relative grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
+      {toast ? (
+        <div
+          aria-live="polite"
+          className="fixed right-5 top-5 z-50 max-w-sm rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-800 shadow-xl"
+          role="alert"
+        >
+          {toast}
+          <button className="ml-4 text-red-600 underline" onClick={() => setToast('')} type="button">
+            Dismiss
+          </button>
+        </div>
+      ) : null}
       <motion.section
         className="glass-card p-6"
         initial={{ opacity: 0, y: 18 }}
@@ -135,9 +172,9 @@ export default function Generator() {
           </div>
         </div>
 
-        <Button className="mt-6 px-5 py-3" onClick={handleGenerate} variant="accent">
-          <FiZap />
-          Generate
+        <Button className="mt-6 px-5 py-3" disabled={isGenerating} onClick={() => handleGenerate()} variant="accent">
+          {isGenerating ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <FiZap />}
+          {isGenerating ? 'Generating…' : 'Generate'}
         </Button>
       </motion.section>
 
@@ -154,7 +191,7 @@ export default function Generator() {
               <h2 className="mt-2 text-2xl font-semibold text-primary">Output studio</h2>
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button className="px-4 py-2" onClick={handleRegenerate} variant="ghost">
+              <Button className="px-4 py-2" disabled={isGenerating} onClick={handleRegenerate} variant="ghost">
                 <span className="inline-flex items-center gap-2">
                   <FiRefreshCw />
                   Regenerate

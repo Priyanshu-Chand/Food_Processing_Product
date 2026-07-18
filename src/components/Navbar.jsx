@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Link, NavLink } from 'react-router-dom';
 import { FiArrowRight, FiGrid, FiMessageCircle } from 'react-icons/fi';
+import ThemeToggle from './ThemeToggle';
 
 export default function Navbar() {
   return (
@@ -37,6 +38,7 @@ export default function Navbar() {
         </nav>
 
         <div className="flex items-center gap-3">
+          <ThemeToggle compact />
           <NavLink
             className="hidden items-center gap-2 rounded-full border border-primary/15 px-4 py-2 text-sm font-semibold text-primary transition hover:border-primary/30 hover:bg-primary/5 sm:inline-flex"
             to="/admin"

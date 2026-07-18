@@ -3,8 +3,21 @@
 @tailwind utilities;
 
 :root {
-  color: #1d2b20;
-  background: #faf7ef;
+  --color-background: 250 247 239;
+  --color-primary: 31 91 66;
+  --color-accent: 222 124 45;
+  --color-ink: 29 43 32;
+  --color-mist: 239 242 230;
+  color: rgb(var(--color-ink));
+  background: rgb(var(--color-background));
+}
+
+:root.dark {
+  --color-background: 19 28 24;
+  --color-primary: 132 208 168;
+  --color-accent: 235 142 61;
+  --color-ink: 245 248 241;
+  --color-mist: 34 48 41;
 }
 
 html {
@@ -20,6 +33,12 @@ body {
   font-family: 'Trebuchet MS', Verdana, sans-serif;
 }
 
+.dark body {
+  background:
+    radial-gradient(circle at top, rgba(112, 181, 145, 0.1), transparent 32%),
+    linear-gradient(180deg, rgb(24 37 30) 0%, rgb(19 28 24) 100%);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -31,6 +50,10 @@ body {
 @layer components {
   .glass-card {
     @apply rounded-[28px] border border-white/60 bg-white/55 shadow-glass backdrop-blur-xl;
+  }
+
+  .dark .glass-card {
+    @apply border-white/10 bg-ink/10;
   }
 
   .section-shell {
@@ -51,6 +74,65 @@ body {
       linear-gradient(90deg, rgba(31, 91, 66, 0.05) 1px, transparent 1px);
     background-size: 26px 26px;
   }
+}
+
+.dark .bg-hero {
+  background-image:
+    radial-gradient(circle at top left, rgba(222, 124, 45, 0.18), transparent 30%),
+    radial-gradient(circle at top right, rgba(112, 181, 145, 0.16), transparent 28%),
+    linear-gradient(135deg, #22362b 0%, #19251f 48%, #24372c 100%);
+}
+
+/* The hero has a much darker image treatment, so its copy needs its own high-contrast palette. */
+.dark .bg-hero [class*='text-primary'] {
+  color: #d9f4e2 !important;
+}
+
+.dark .bg-hero [class*='text-ink'] {
+  color: #dce9df !important;
+}
+
+.dark .bg-white,
+.dark .bg-white\/55,
+.dark .bg-white\/70,
+.dark .bg-white\/75,
+.dark .bg-white\/80,
+.dark .bg-white\/60,
+.dark .bg-white\/35,
+.dark .bg-white\/30,
+.dark .bg-white\/20 {
+  background-color: rgb(31 45 38 / 0.88);
+}
+
+.dark input,
+.dark textarea,
+.dark select {
+  color: rgb(var(--color-ink));
+}
+
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: rgb(var(--color-ink) / 0.58);
+}
+
+.auth-input {
+  color: #1d2b20 !important;
+  -webkit-text-fill-color: #1d2b20 !important;
+}
+
+.auth-input::placeholder {
+  color: #64736a !important;
+  -webkit-text-fill-color: #64736a !important;
+}
+
+.dark .auth-input {
+  color: #f5f8f1 !important;
+  -webkit-text-fill-color: #f5f8f1 !important;
+}
+
+.dark .auth-input::placeholder {
+  color: #b7c9bc !important;
+  -webkit-text-fill-color: #b7c9bc !important;
 }
 
 .leaflet-container {

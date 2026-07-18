@@ -1,0 +1,114 @@
+const createServiceError = (statusCode, message) => {
+  const error = new Error(message);
+  error.statusCode = statusCode;
+  return error;
+};
+
+const callGeminiJson = async (prompt, responseSchema, temperature) => {
+  if (!process.env.GEMINI_API_KEY) {
+    throw createServiceError(503, 'GEMINI_API_KEY is not configured.');
+  }
+
+  const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': process.env.GEMINI_API_KEY,
+      },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema,
+          temperature,
+        },
+      }),
+    },
+  );
+
+  const result = await response.json();
+  if (!response.ok) {
+    throw createServiceError(502, result?.error?.message || 'Gemini request failed.');
+  }
+
+  const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!text) {
+    throw createServiceError(502, 'Gemini returned no content.');
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw createServiceError(502, 'Gemini returned an invalid JSON response.');
+  }
+};
+
+const productDescriptionPrompt = ({ productName, ingredients, weight, features, tone }) => `You are a senior copywriter for HimShakti, a Himalayan food and wellness brand.
+Create marketplace-ready product copy from the structured product details below.
+
+Product name: ${productName}
+Ingredients: ${ingredients}
+Pack weight: ${weight}
+Features: ${features}
+Tone: ${tone}
+
+Return only valid JSON with exactly these keys:
+{
+  "title": "A polished product title",
+  "description": "A polished 80-120 word product description",
+  "sellingPoints": ["Three concise product highlights"]
+}
+
+Use only claims supported by the supplied details. Do not invent certifications, medical benefits, nutrition facts, origins, or ingredients. Keep the tone ${tone}, make the copy warm and specific, and do not use markdown.`;
+
+export const generateProductDescription = (payload) =>
+  callGeminiJson(
+    productDescriptionPrompt(payload),
+    {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING' },
+        description: { type: 'STRING' },
+        sellingPoints: { type: 'ARRAY', items: { type: 'STRING' } },
+      },
+      required: ['title', 'description', 'sellingPoints'],
+    },
+    0.7,
+  );
+
+const buildAssistantPrompt = (question, products) => `You are HimShakti's helpful food-product assistant.
+Answer the customer's question using only the catalog context below and general safe food guidance.
+The customer may ask in Hindi, English, or Hinglish. Always return BOTH languages:
+- answerEnglish: a clear, friendly answer in English
+- answerHindi: a natural Hindi translation in Devanagari
+
+Do not invent ingredients, prices, nutrition facts, medical benefits, shelf life, allergy status, stock, certifications, or delivery promises. If the catalog does not contain the answer, say so clearly in both languages and suggest contacting HimShakti. For allergy, medical, or dietary questions, advise the customer to check the product label and consult a qualified professional where appropriate.
+
+CATALOG CONTEXT:
+${JSON.stringify(products)}
+
+CUSTOMER QUESTION:
+${question}
+
+Return only valid JSON with exactly these keys:
+{
+  "answerEnglish": "...",
+  "answerHindi": "..."
+}`;
+
+export const generateAssistantAnswer = (question, products) =>
+  callGeminiJson(
+    buildAssistantPrompt(question, products),
+    {
+      type: 'OBJECT',
+      properties: {
+        answerEnglish: { type: 'STRING' },
+        answerHindi: { type: 'STRING' },
+      },
+      required: ['answerEnglish', 'answerHindi'],
+    },
+    0.4,
+  );

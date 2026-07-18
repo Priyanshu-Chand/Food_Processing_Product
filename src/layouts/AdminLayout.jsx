@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { FiBell, FiBox, FiCpu, FiDroplet, FiHome, FiLogOut, FiPackage, FiPieChart, FiSearch } from 'react-icons/fi';
 import Sidebar from '../components/Sidebar';
+import ThemeToggle from '../components/ThemeToggle';
 import { clearAuthToken, getAuthToken } from '../lib/adminAuth';
 import { apiRequest } from '../lib/api';
 
@@ -100,6 +101,7 @@ export default function AdminLayout() {
                 <p className="max-w-2xl text-sm text-ink/70">{meta.summary}</p>
               </div>
               <div className="flex items-center gap-3">
+                <ThemeToggle compact />
                 <label className="glass-card flex min-w-[220px] items-center gap-2 px-4 py-3 text-sm text-ink/60">
                   <FiSearch className="text-base text-primary" />
                   <input

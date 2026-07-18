@@ -4,11 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        background: '#FAF7EF',
-        primary: '#1F5B42',
-        accent: '#DE7C2D',
-        ink: '#1D2B20',
-        mist: '#EFF2E6',
+        background: 'rgb(var(--color-background) / <alpha-value>)',
+        primary: 'rgb(var(--color-primary) / <alpha-value>)',
+        accent: 'rgb(var(--color-accent) / <alpha-value>)',
+        ink: 'rgb(var(--color-ink) / <alpha-value>)',
+        mist: 'rgb(var(--color-mist) / <alpha-value>)',
       },
       fontFamily: {
         display: ['Georgia', 'serif'],
