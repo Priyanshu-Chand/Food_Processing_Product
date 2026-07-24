@@ -1,4 +1,5 @@
 import Product from '../models/Product.js';
+import AiGeneration from '../models/AiGeneration.js';
 import {
   generateAssistantAnswer,
   generateProductDescription as generateWithGemini,
@@ -26,6 +27,7 @@ export const createProductDescription = async (req, res) => {
   }
 
   const generated = await generateWithGemini(payload);
+  await AiGeneration.create({ userId: req.user.id, ...payload, ...generated });
   sendSuccess(res, {
     ...generated,
     // Keep the existing frontend fields available for compatibility.

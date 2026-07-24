@@ -67,7 +67,7 @@ export default function Products() {
       </motion.section>
 
       <section className="mt-10">
-        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
+        {products.length === 0 ? <div className="glass-card p-10 text-center"><h2 className="text-2xl font-semibold text-primary">No products yet. Add your first product.</h2><p className="mt-3 text-sm text-ink/65">The catalog is waiting for its first live product.</p></div> : <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-3">
           {products.map((product) => (
             <ProductCard
               key={product.id}
@@ -78,7 +78,7 @@ export default function Products() {
               quantity={quantities[product.id] ?? 1}
             />
           ))}
-        </div>
+        </div>}
       </section>
     </div>
   );

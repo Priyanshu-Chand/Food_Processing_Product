@@ -29,7 +29,7 @@ export default function Packaging() {
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2">
-        {packagingBriefs.map((brief, index) => (
+        {packagingBriefs.length === 0 ? <div className="glass-card p-10 text-center xl:col-span-2"><h2 className="text-2xl font-semibold text-primary">No packaging briefs yet.</h2><p className="mt-3 text-sm text-ink/65">Packaging research will appear here when available.</p></div> : packagingBriefs.map((brief, index) => (
           <motion.article
             key={brief.id}
             className="glass-card overflow-hidden"

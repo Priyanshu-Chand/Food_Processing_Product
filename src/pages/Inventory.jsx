@@ -6,6 +6,7 @@ import ChartCard from '../components/ChartCard';
 import ErrorState from '../components/ErrorState';
 import Loader from '../components/Loader';
 import Modal from '../components/Modal';
+import Toast from '../components/Toast';
 import { apiRequest } from '../lib/api';
 
 const rawMaterialTemplate = {
@@ -310,6 +311,7 @@ export default function Inventory() {
 
   return (
     <div className="space-y-6">
+      <Toast message={mutationError} onDismiss={() => setMutationError('')} />
       {mutationError ? (
         <div className="rounded-[24px] border border-red-200 bg-red-50/80 px-5 py-4 text-sm text-red-700">
           {mutationError}
@@ -425,7 +427,7 @@ export default function Inventory() {
                 </tr>
               </thead>
               <tbody>
-                {filteredRawEntries.map((entry) => {
+                {filteredRawEntries.length === 0 ? <tr><td className="px-6 py-10 text-center text-sm text-ink/65" colSpan="7">No raw materials yet. Add your first inventory batch.</td></tr> : filteredRawEntries.map((entry) => {
                   const status = getStatusFromDays(getDaysLeft(entry.expiryDate));
                   return (
                     <tr key={entry.id} className="border-t border-primary/8">
@@ -499,7 +501,7 @@ export default function Inventory() {
               <p className="text-sm text-ink/60">{filteredFinishedEntries.length} visible entries</p>
             </div>
             <div className="divide-y divide-primary/8">
-              {filteredFinishedEntries.map((entry) => {
+              {filteredFinishedEntries.length === 0 ? <tr><td className="px-6 py-10 text-center text-sm text-ink/65" colSpan="7">No finished goods yet. Add your first stock entry.</td></tr> : filteredFinishedEntries.map((entry) => {
                 const expiryDate = getFinishedExpiryDate(entry.productionDate, entry.shelfLifeDays);
                 const status = getStatusFromDays(getDaysLeft(expiryDate));
 

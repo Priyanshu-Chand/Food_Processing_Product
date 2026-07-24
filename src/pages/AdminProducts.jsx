@@ -5,6 +5,7 @@ import Button from '../components/Button';
 import ErrorState from '../components/ErrorState';
 import Loader from '../components/Loader';
 import Modal from '../components/Modal';
+import Toast from '../components/Toast';
 import useApiResource from '../hooks/useApiResource';
 import { apiRequest } from '../lib/api';
 
@@ -224,6 +225,7 @@ export default function AdminProducts() {
 
   return (
     <div className="space-y-6">
+      <Toast message={mutationError} onDismiss={() => setMutationError('')} />
       {mutationError ? (
         <div className="rounded-[24px] border border-red-200 bg-red-50/80 px-5 py-4 text-sm text-red-700">
           {mutationError}
@@ -291,7 +293,7 @@ export default function AdminProducts() {
               </tr>
             </thead>
             <tbody>
-              {filteredProducts.map((product) => (
+              {filteredProducts.length === 0 ? <tr><td className="px-6 py-10 text-center text-sm text-ink/65" colSpan="7">No products yet. Add your first product.</td></tr> : filteredProducts.map((product) => (
                 <tr className="border-t border-primary/8" key={product.id}>
                   <td className="px-6 py-4">
                     <p className="font-semibold text-primary">{product.name}</p>

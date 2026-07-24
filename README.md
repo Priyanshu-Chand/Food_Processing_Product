@@ -2,6 +2,15 @@
 
 Full-stack React and Express platform for HimShakti food product growth workflows, including products, inventory, packaging briefs, dashboard metrics, and AI sample prompts.
 
+## Week 8 Features
+
+- Frontend screens are connected to the live Express/MongoDB APIs with shared loading and error handling.
+- Authenticated dashboard shows the signed-in user, product and inventory totals, AI generation count, recent products, and recent AI descriptions.
+- Product and inventory create, read, update, and delete workflows include validation, confirmation prompts, refresh-safe state updates, and toast feedback.
+- AI Product Description Studio sends all five required fields to Gemini through the protected `/api/ai/product-description` endpoint and stores generated descriptions for dashboard history.
+- Responsive layouts include mobile empty states for products, inventory, packaging, and AI samples.
+- `src/components/ErrorBoundary.jsx` prevents render failures from becoming a blank screen, and reusable API functions live in `src/services/api.js`.
+
 ## Tech Stack
 
 - Frontend: React, Vite, Tailwind CSS

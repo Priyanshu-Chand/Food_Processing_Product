@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../lib/api';
 
 export default function useApiResource(path, initialValue, options = {}) {
@@ -6,7 +6,7 @@ export default function useApiResource(path, initialValue, options = {}) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     try {
       setIsLoading(true);
       setError('');
@@ -17,11 +17,11 @@ export default function useApiResource(path, initialValue, options = {}) {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [path, options.auth]);
 
   useEffect(() => {
     load();
-  }, [path]);
+  }, [load]);
 
   return {
     data,

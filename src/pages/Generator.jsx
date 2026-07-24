@@ -4,6 +4,7 @@ import { FiCopy, FiEdit3, FiRefreshCw, FiZap } from 'react-icons/fi';
 import Button from '../components/Button';
 import ErrorState from '../components/ErrorState';
 import Loader from '../components/Loader';
+import Toast from '../components/Toast';
 import useApiResource from '../hooks/useApiResource';
 import useLocalStorage from '../hooks/useLocalStorage';
 import { apiRequest } from '../lib/api';
@@ -101,18 +102,7 @@ export default function Generator() {
 
   return (
     <div className="relative grid gap-6 xl:grid-cols-[0.95fr_1.05fr]">
-      {toast ? (
-        <div
-          aria-live="polite"
-          className="fixed right-5 top-5 z-50 max-w-sm rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm font-semibold text-red-800 shadow-xl"
-          role="alert"
-        >
-          {toast}
-          <button className="ml-4 text-red-600 underline" onClick={() => setToast('')} type="button">
-            Dismiss
-          </button>
-        </div>
-      ) : null}
+      <Toast message={toast} onDismiss={() => setToast('')} />
       <motion.section
         className="glass-card p-6"
         initial={{ opacity: 0, y: 18 }}
@@ -249,7 +239,7 @@ export default function Generator() {
                 </tr>
               </thead>
               <tbody>
-                {aiSampleProducts.map((product) => (
+                {aiSampleProducts.length === 0 ? <tr><td className="px-6 py-10 text-center text-sm text-ink/65" colSpan="4">No AI sample products yet. Add a product to begin.</td></tr> : aiSampleProducts.map((product) => (
                   <tr key={product.name} className="border-t border-primary/8 align-top">
                     <td className="px-6 py-4 font-semibold text-primary">{product.name}</td>
                     <td className="px-6 py-4">{product.weight}</td>

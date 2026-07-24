@@ -22,6 +22,7 @@ import FinishedGood from './models/FinishedGood.js';
 import Product from './models/Product.js';
 import RawMaterial from './models/RawMaterial.js';
 import User from './models/User.js';
+import AiGeneration from './models/AiGeneration.js';
 import verifyToken from './middleware/verifyToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -528,6 +529,10 @@ app.get('/api/dashboard', verifyToken, async (_req, res) => {
     RawMaterial.find(),
     FinishedGood.find(),
   ]);
+  const [user, aiGenerations] = await Promise.all([
+    User.findById(_req.user.id).select('name email provider'),
+    AiGeneration.find({ userId: _req.user.id }).sort({ createdAt: -1 }).limit(5),
+  ]);
   const productData = products.map(toJson);
   const rawMaterialData = rawMaterials.map(toJson);
   const finishedGoodData = finishedGoods.map(toJson);
@@ -539,6 +544,11 @@ app.get('/api/dashboard', verifyToken, async (_req, res) => {
       salesSeries: initialSalesSeries,
       categoryMix: buildCategoryMix(productData),
       inventoryStatus: buildInventoryStatus(rawMaterialData, finishedGoodData),
+      user: user ? serializeAuthUser(user) : null,
+      aiGenerationCount: await AiGeneration.countDocuments({ userId: _req.user.id }),
+      inventoryCount: rawMaterialData.length + finishedGoodData.length,
+      recentProducts: productData.slice(-5).reverse(),
+      recentAiDescriptions: aiGenerations.map((generation) => generation.toJSON()),
     },
     200,
     {
