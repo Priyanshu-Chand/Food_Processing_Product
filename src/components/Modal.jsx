@@ -1,6 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion';
+import { useEffect } from 'react';
 
 export default function Modal({ children, isOpen, title, onClose }) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [isOpen, onClose]);
+
   return (
     <AnimatePresence>
       {isOpen ? (
@@ -13,7 +23,9 @@ export default function Modal({ children, isOpen, title, onClose }) {
         >
           <motion.div
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            className="glass-card w-full max-w-2xl p-6"
+            aria-modal="true"
+            className="glass-card max-h-[calc(100vh-3rem)] w-full max-w-2xl overflow-y-auto p-6"
+            role="dialog"
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
             onClick={(event) => event.stopPropagation()}

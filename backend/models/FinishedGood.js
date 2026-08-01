@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 
 const finishedGoodSchema = new mongoose.Schema(
   {
     _id: {
       type: String,
-      default: () => `fg-${Date.now()}`,
+      default: () => `fg-${randomUUID()}`,
     },
     product: {
       type: String,

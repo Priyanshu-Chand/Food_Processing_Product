@@ -501,7 +501,7 @@ export default function Inventory() {
               <p className="text-sm text-ink/60">{filteredFinishedEntries.length} visible entries</p>
             </div>
             <div className="divide-y divide-primary/8">
-              {filteredFinishedEntries.length === 0 ? <tr><td className="px-6 py-10 text-center text-sm text-ink/65" colSpan="7">No finished goods yet. Add your first stock entry.</td></tr> : filteredFinishedEntries.map((entry) => {
+              {filteredFinishedEntries.length === 0 ? <div className="px-6 py-10 text-center text-sm text-ink/65">No finished goods yet. Add your first stock entry.</div> : filteredFinishedEntries.map((entry) => {
                 const expiryDate = getFinishedExpiryDate(entry.productionDate, entry.shelfLifeDays);
                 const status = getStatusFromDays(getDaysLeft(expiryDate));
 

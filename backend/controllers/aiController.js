@@ -9,7 +9,7 @@ const sendSuccess = (res, data, statusCode = 200, meta = {}) =>
   res.status(statusCode).json({ success: true, data, meta });
 
 export const createProductDescription = async (req, res) => {
-  const fields = ['productName', 'ingredients', 'weight', 'features', 'tone'];
+  const fields = ['productName', 'ingredients', 'weight', 'features', 'tone', 'category'];
   const payload = Object.fromEntries(fields.map((field) => [field, String(req.body?.[field] ?? '').trim()]));
   const missingFields = fields.filter((field) => !payload[field]);
 

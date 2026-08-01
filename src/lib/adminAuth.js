@@ -6,10 +6,13 @@ export function getAuthToken() {
 
 export function setAuthToken(token) {
   window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+  window.dispatchEvent(new Event('himshakti:auth-changed'));
 }
 
 export function clearAuthToken() {
   window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+  window.dispatchEvent(new Event('himshakti:auth-changed'));
 }
 
 export const getAdminAuthToken = getAuthToken;

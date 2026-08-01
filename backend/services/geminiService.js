@@ -46,7 +46,7 @@ const callGeminiJson = async (prompt, responseSchema, temperature) => {
   }
 };
 
-const productDescriptionPrompt = ({ productName, ingredients, weight, features, tone }) => `You are a senior copywriter for HimShakti, a Himalayan food and wellness brand.
+const productDescriptionPrompt = ({ productName, ingredients, weight, features, tone, category }) => `You are a senior copywriter for HimShakti, a Himalayan food and wellness brand.
 Create marketplace-ready product copy from the structured product details below.
 
 Product name: ${productName}
@@ -54,12 +54,16 @@ Ingredients: ${ingredients}
 Pack weight: ${weight}
 Features: ${features}
 Tone: ${tone}
+Category: ${category}
 
 Return only valid JSON with exactly these keys:
 {
   "title": "A polished product title",
   "description": "A polished 80-120 word product description",
-  "sellingPoints": ["Three concise product highlights"]
+  "sellingPoints": ["Three concise product highlights"],
+  "targetAudience": "A concise target audience",
+  "suggestedTagline": "A memorable suggested tagline",
+  "storageAdvice": "Practical storage advice, or Not specified when unsupported"
 }
 
 Use only claims supported by the supplied details. Do not invent certifications, medical benefits, nutrition facts, origins, or ingredients. Keep the tone ${tone}, make the copy warm and specific, and do not use markdown.`;
@@ -73,8 +77,11 @@ export const generateProductDescription = (payload) =>
         title: { type: 'STRING' },
         description: { type: 'STRING' },
         sellingPoints: { type: 'ARRAY', items: { type: 'STRING' } },
+        targetAudience: { type: 'STRING' },
+        suggestedTagline: { type: 'STRING' },
+        storageAdvice: { type: 'STRING' },
       },
-      required: ['title', 'description', 'sellingPoints'],
+      required: ['title', 'description', 'sellingPoints', 'targetAudience', 'suggestedTagline', 'storageAdvice'],
     },
     0.7,
   );

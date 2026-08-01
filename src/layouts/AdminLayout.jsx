@@ -1,10 +1,8 @@
-import { useEffect, useState } from 'react';
-import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { FiBell, FiBox, FiCpu, FiDroplet, FiHome, FiLogOut, FiPackage, FiPieChart, FiSearch } from 'react-icons/fi';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
-import { clearAuthToken, getAuthToken } from '../lib/adminAuth';
-import { apiRequest } from '../lib/api';
+import useAuth from '../hooks/useAuth';
 
 const pageMeta = {
   '/admin/dashboard': {
@@ -45,57 +43,29 @@ const mobileLinks = [
 export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const meta = pageMeta[location.pathname] ?? pageMeta['/admin/dashboard'];
-  const [authStatus, setAuthStatus] = useState(() => (getAuthToken() ? 'checking' : 'unauthenticated'));
-
-  useEffect(() => {
-    if (!getAuthToken()) {
-      setAuthStatus('unauthenticated');
-      return;
-    }
-
-    const verifyAdmin = async () => {
-      try {
-        await apiRequest('/auth/verify', { auth: true });
-        setAuthStatus('authenticated');
-      } catch {
-        setAuthStatus('unauthenticated');
-      }
-    };
-
-    verifyAdmin();
-  }, []);
+  const workspaceLinks = mobileLinks.map((link) => ({
+    ...link,
+    to: isAdmin ? link.to : link.to.replace('/admin/dashboard', '/dashboard').replace('/admin/ai-generator', '/generator').replace('/admin', ''),
+  }));
 
   const handleLogout = () => {
-    clearAuthToken();
+    logout();
     navigate('/login', { replace: true });
   };
-
-  if (authStatus === 'unauthenticated') {
-    return <Navigate replace to="/login" />;
-  }
-
-  if (authStatus === 'checking') {
-    return (
-      <div className="grid min-h-screen place-items-center bg-background px-5 text-center text-ink">
-        <div className="glass-card p-6">
-          <p className="subtle-label">HimShakti Admin</p>
-          <h1 className="mt-2 font-display text-3xl text-primary">Checking admin access</h1>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background text-ink">
       <div className="flex min-h-screen">
-        <Sidebar />
+        <Sidebar isAdmin={isAdmin} />
         <div className="flex min-h-screen flex-1 flex-col">
           <header className="sticky top-0 z-20 border-b border-white/50 bg-background/80 backdrop-blur-xl">
             <div className="flex flex-col gap-4 px-5 py-4 md:px-8 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.35em] text-primary/70">
-                  HimShakti Admin
+                  HimShakti {isAdmin ? 'Admin' : 'Workspace'}
                 </p>
                 <h1 className="font-display text-3xl text-primary">{meta.title}</h1>
                 <p className="max-w-2xl text-sm text-ink/70">{meta.summary}</p>
@@ -127,7 +97,7 @@ export default function AdminLayout() {
 
           <main className="flex-1 px-5 py-6 md:px-8">
             <nav className="mb-6 flex gap-2 overflow-x-auto pb-2 lg:hidden">
-              {mobileLinks.map(({ label, to, icon: Icon }) => (
+              {workspaceLinks.map(({ label, to, icon: Icon }) => (
                 <NavLink
                   className={({ isActive }) =>
                     `inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition ${

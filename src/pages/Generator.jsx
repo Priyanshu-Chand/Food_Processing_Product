@@ -15,35 +15,18 @@ const initialForm = {
   weight: '250 gm',
   features: 'High fiber, traditional recipe, no preservatives',
   tone: 'premium',
+  category: 'Snacks',
 };
 
-function generateDescription({ productName, ingredients, weight, features, tone }) {
-  const featureList = features
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .join(', ');
-
-  if (tone === 'traditional') {
-    return `${productName} brings the warmth of Himalayan home recipes into a ${weight} pack. Made with ${ingredients}, it carries a handcrafted village-style taste and a comforting regional identity. Best suited for buyers who value heritage, authenticity, and everyday family enjoyment. Highlights: ${featureList}.`;
-  }
-
-  if (tone === 'health') {
-    return `${productName} is a clean and mindful ${weight} offering made from ${ingredients}. Designed for health-aware consumers, it focuses on balanced ingredients, natural nourishment, and functional everyday snacking. Key benefits include ${featureList}, making it a strong fit for modern wellness-led lifestyles.`;
-  }
-
-  return `${productName} is a premium Himalayan product in a ${weight} pack, crafted with ${ingredients}. It is positioned as a refined direct-to-customer offering with elevated storytelling, ingredient confidence, and a polished lifestyle appeal. Signature strengths include ${featureList}, making it ideal for aspirational gifting and conscious premium consumption.`;
-}
-
-function formatGeneratedContent({ title, description, sellingPoints }) {
+function formatGeneratedContent({ title, description, sellingPoints, targetAudience, suggestedTagline, storageAdvice }) {
   return `${title}\n\n${description}\n\nKey selling points:\n${sellingPoints
     .map((point) => `• ${point}`)
-    .join('\n')}`;
+    .join('\n')}\n\nTarget audience: ${targetAudience}\nSuggested tagline: ${suggestedTagline}\nStorage advice: ${storageAdvice}`;
 }
 
 export default function Generator() {
   const [form, setForm] = useLocalStorage('himshakti-generator-form', initialForm);
-  const [output, setOutput] = useState(() => generateDescription(form));
+  const [output, setOutput] = useState('Generate a fresh, input-specific description to begin.');
   const [isEditing, setIsEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -68,6 +51,9 @@ export default function Generator() {
           title: generated.title || generated.tagline || nextForm.productName,
           description: generated.description,
           sellingPoints: generated.sellingPoints || generated.highlights || [],
+          targetAudience: generated.targetAudience || 'Not specified',
+          suggestedTagline: generated.suggestedTagline || generated.tagline || 'Not specified',
+          storageAdvice: generated.storageAdvice || 'Follow the product label.',
         }),
       );
       setIsEditing(false);
@@ -117,6 +103,7 @@ export default function Generator() {
             { key: 'ingredients', label: 'Ingredients', type: 'text' },
             { key: 'weight', label: 'Weight', type: 'text' },
             { key: 'features', label: 'Features', type: 'textarea' },
+            { key: 'category', label: 'Category', type: 'text' },
           ].map((field) => (
             <label key={field.key} className="block">
               <span className="mb-2 block text-sm font-semibold text-primary">{field.label}</span>

@@ -1,7 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import {
   FiBarChart2,
-  FiBox,
   FiCpu,
   FiDroplet,
   FiHome,
@@ -12,7 +11,6 @@ import {
 
 const mainLinks = [
   { label: 'Dashboard', to: '/admin/dashboard', icon: FiHome },
-  { label: 'Products', to: '/admin/products', icon: FiBox },
   { label: 'AI Generator', to: '/admin/ai-generator', icon: FiCpu },
   { label: 'Inventory', to: '/admin/inventory', icon: FiDroplet },
   { label: 'Analytics', to: '/admin/dashboard', icon: FiBarChart2 },
@@ -25,7 +23,11 @@ const secondaryLinks = [
   { label: 'Settings', icon: FiSettings },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ isAdmin = true }) {
+  const links = mainLinks.map((link) => ({
+    ...link,
+    to: isAdmin ? link.to : link.to.replace('/admin/dashboard', '/dashboard').replace('/admin/ai-generator', '/generator').replace('/admin', ''),
+  }));
   return (
     <aside className="hidden w-72 shrink-0 border-r border-white/50 bg-[#f4efe2]/70 px-5 py-6 backdrop-blur-xl lg:block">
       <div className="glass-card mb-6 p-5">
@@ -37,7 +39,7 @@ export default function Sidebar() {
       </div>
 
       <nav className="space-y-2">
-        {mainLinks.map(({ label, to, icon: Icon }) => (
+        {links.map(({ label, to, icon: Icon }) => (
           <NavLink
             key={label}
             className={({ isActive }) =>

@@ -5,7 +5,7 @@ import { setAuthToken } from '../lib/adminAuth';
 export default function GoogleAuthSuccess() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token');
+  const token = searchParams.get('token') || new URLSearchParams(window.location.hash.slice(1)).get('token');
 
   useEffect(() => {
     if (!token) {
@@ -13,7 +13,7 @@ export default function GoogleAuthSuccess() {
     }
 
     setAuthToken(token);
-    navigate('/admin/dashboard', { replace: true });
+    navigate('/dashboard', { replace: true });
   }, [navigate, token]);
 
   if (!token) {

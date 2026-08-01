@@ -20,6 +20,6 @@ const chatLimiter = rateLimit({
 });
 
 router.post('/product-description', verifyToken, createProductDescription);
-router.post('/chat', chatLimiter, answerProductQuestion);
+router.post('/chat', verifyToken, chatLimiter, answerProductQuestion);
 
 export default router;

@@ -26,7 +26,7 @@ export default function Dashboard() {
     isLoading: productsLoading,
     error: productsError,
     refetch: refetchProducts,
-  } = useApiResource('/products', []);
+  } = useApiResource('/products', [], { auth: true });
   const { stats, salesSeries, categoryMix, inventoryStatus, user, aiGenerationCount, inventoryCount, recentProducts, recentAiDescriptions } = dashboard;
   const isLoading = dashboardLoading || productsLoading;
   const error = dashboardError || productsError;

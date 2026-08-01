@@ -74,7 +74,7 @@ npm install
 npm run dev
 ```
 
-The frontend defaults to `http://localhost:5000/api` through `src/lib/api.js`, so no route changes are required.
+The frontend uses `VITE_API_URL` for deployed environments. For local development, copy `.env.development.example` to `.env.development` and configure `VITE_DEV_API_TARGET` so Vite proxies `/api` to the backend.
 
 ## Database Schema
 

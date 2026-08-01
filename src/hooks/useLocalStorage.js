@@ -12,7 +12,13 @@ export default function useLocalStorage(key, initialValue) {
 
     try {
       const storedValue = window.localStorage.getItem(key);
-      return storedValue ? JSON.parse(storedValue) : resolveInitialValue(initialValue);
+      if (!storedValue) return resolveInitialValue(initialValue);
+      const parsedValue = JSON.parse(storedValue);
+      const fallbackValue = resolveInitialValue(initialValue);
+      return fallbackValue && typeof fallbackValue === 'object' && !Array.isArray(fallbackValue)
+        && parsedValue && typeof parsedValue === 'object' && !Array.isArray(parsedValue)
+        ? { ...fallbackValue, ...parsedValue }
+        : parsedValue;
     } catch {
       return resolveInitialValue(initialValue);
     }

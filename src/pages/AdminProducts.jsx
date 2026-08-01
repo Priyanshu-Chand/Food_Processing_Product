@@ -110,7 +110,7 @@ function ProductForm({ formState, isSaving, onSubmit, setFormState }) {
 }
 
 export default function AdminProducts() {
-  const { data: products, setData: setProducts, isLoading, error, refetch } = useApiResource('/products', []);
+  const { data: products, setData: setProducts, isLoading, error, refetch } = useApiResource('/products', [], { auth: true });
   const [searchTerm, setSearchTerm] = useState('');
   const [mutationError, setMutationError] = useState('');
   const [isSaving, setIsSaving] = useState(false);

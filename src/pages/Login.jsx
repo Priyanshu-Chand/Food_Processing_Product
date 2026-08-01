@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FiLock } from 'react-icons/fi';
+import { FcGoogle } from 'react-icons/fc';
 import Button from '../components/Button';
-import { getAuthToken, setAuthToken } from '../lib/adminAuth';
+import { setAuthToken } from '../lib/adminAuth';
 import { apiRequest, API_BASE_URL } from '../lib/api';
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from?.pathname || '/admin/dashboard';
+  const redirectTo = location.state?.from?.pathname;
   const [formState, setFormState] = useState({
     email: '',
     password: '',
@@ -19,10 +20,6 @@ export default function Login() {
       : '',
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (getAuthToken()) {
-    return <Navigate replace to={redirectTo} />;
-  }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -37,7 +34,7 @@ export default function Login() {
       });
 
       setAuthToken(response.data.token);
-      navigate(redirectTo, { replace: true });
+      navigate(redirectTo || (response.data.user.role === 'admin' ? '/admin/dashboard' : '/dashboard'), { replace: true });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -96,10 +93,11 @@ export default function Login() {
             <Button
               className="w-full"
               onClick={() => {
-                window.location.href = `${API_BASE_URL}/auth/google`;
+                window.location.assign(`${API_BASE_URL}/auth/google`);
               }}
               variant="secondary"
             >
+              <FcGoogle className="text-xl" />
               Continue with Google
             </Button>
             <p className="text-center text-sm text-ink/65">

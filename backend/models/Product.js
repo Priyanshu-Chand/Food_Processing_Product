@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 
 const createPriceLabel = (priceValue) => `Rs ${priceValue}`;
 
@@ -6,7 +7,7 @@ const productSchema = new mongoose.Schema(
   {
     _id: {
       type: String,
-      default: () => `prd-${Date.now()}`,
+      default: () => `prd-${randomUUID()}`,
     },
     name: {
       type: String,

@@ -1,19 +1,25 @@
+import { lazy, Suspense } from 'react';
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
+import AdminRoute from './components/AdminRoute';
+import PublicRoute from './components/PublicRoute';
 import AdminLayout from './layouts/AdminLayout';
 import CustomerLayout from './layouts/CustomerLayout';
-import Home from './pages/Home';
-import Products from './pages/Products';
-import Contact from './pages/Contact';
-import Dashboard from './pages/Dashboard';
-import AdminProducts from './pages/AdminProducts';
-import Login from './pages/Login';
-import Register from './pages/Register';
-import GoogleAuthSuccess from './pages/GoogleAuthSuccess';
-import Inventory from './pages/Inventory';
-import Generator from './pages/Generator';
-import Packaging from './pages/Packaging';
-import Economics from './pages/Economics';
+import Loader from './components/Loader';
+
+const Home = lazy(() => import('./pages/Home'));
+const Contact = lazy(() => import('./pages/Contact'));
+const Products = lazy(() => import('./pages/Products'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const AdminProducts = lazy(() => import('./pages/AdminProducts'));
+const Login = lazy(() => import('./pages/Login'));
+const AdminLogin = lazy(() => import('./pages/AdminLogin'));
+const Register = lazy(() => import('./pages/Register'));
+const GoogleAuthSuccess = lazy(() => import('./pages/GoogleAuthSuccess'));
+const Inventory = lazy(() => import('./pages/Inventory'));
+const Generator = lazy(() => import('./pages/Generator'));
+const Packaging = lazy(() => import('./pages/Packaging'));
+const Economics = lazy(() => import('./pages/Economics'));
 
 function NotFound() {
   return (
@@ -29,22 +35,24 @@ function NotFound() {
 
 export default function App() {
   return (
+    <Suspense fallback={<div className="grid min-h-screen place-items-center"><Loader message="Loading workspace..." /></div>}>
     <Routes>
       <Route path="/" element={<CustomerLayout />}>
         <Route index element={<Home />} />
         <Route path="products" element={<Products />} />
+        <Route path="product/:id" element={<Navigate replace to="/products" />} />
         <Route path="contact" element={<Contact />} />
       </Route>
-      <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+      <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+      <Route path="/register" element={<PublicRoute><Register /></PublicRoute>} />
       <Route path="/auth/google/success" element={<GoogleAuthSuccess />} />
-      <Route path="/admin/login" element={<Navigate replace to="/login" />} />
+      <Route path="/admin/login" element={<PublicRoute><AdminLogin /></PublicRoute>} />
       <Route
         path="/admin"
         element={
-          <ProtectedRoute>
+          <AdminRoute>
             <AdminLayout />
-          </ProtectedRoute>
+          </AdminRoute>
         }
       >
         <Route index element={<Navigate replace to="/admin/dashboard" />} />
@@ -54,9 +62,19 @@ export default function App() {
         <Route path="ai-generator" element={<Generator />} />
         <Route path="packaging" element={<Packaging />} />
         <Route path="economics" element={<Economics />} />
+        <Route path="users" element={<Navigate replace to="/admin/dashboard" />} />
       </Route>
-      <Route path="/home" element={<Navigate replace to="/" />} />
+      <Route element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>
+        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/inventory" element={<Inventory />} />
+        <Route path="/packaging" element={<Packaging />} />
+        <Route path="/generator" element={<Generator />} />
+        <Route path="/profile" element={<Navigate replace to="/dashboard" />} />
+        <Route path="/settings" element={<Navigate replace to="/dashboard" />} />
+        <Route path="/home" element={<Navigate replace to="/dashboard" />} />
+      </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>
+    </Suspense>
   );
 }

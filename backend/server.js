@@ -1,4 +1,5 @@
 import cors from 'cors';
+import helmet from 'helmet';
 import bcrypt from 'bcrypt';
 import dotenv from 'dotenv';
 import express from 'express';
@@ -23,7 +24,7 @@ import Product from './models/Product.js';
 import RawMaterial from './models/RawMaterial.js';
 import User from './models/User.js';
 import AiGeneration from './models/AiGeneration.js';
-import verifyToken from './middleware/verifyToken.js';
+import verifyToken, { requireRole } from './middleware/verifyToken.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,13 +33,16 @@ dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+const frontendOrigins = (process.env.FRONTEND_ORIGIN || '').split(',').map((origin) => origin.trim()).filter(Boolean);
 const isGoogleOAuthConfigured = configurePassport(passport);
 
 app.use(
+  helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }),
+);
+app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || origin === frontendOrigin) {
+      if (!origin || frontendOrigins.includes(origin)) {
         callback(null, true);
         return;
       }
@@ -48,7 +52,23 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
+
+// Reject MongoDB operators and dotted paths before they can reach Mongoose.
+const rejectUnsafeKeys = (value) => {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    if (key.startsWith('$') || key.includes('.')) throw createHttpError(400, 'Invalid request payload.');
+    rejectUnsafeKeys(child);
+  }
+};
+app.use((req, _res, next) => {
+  try {
+    rejectUnsafeKeys(req.body);
+    rejectUnsafeKeys(req.query);
+    next();
+  } catch (error) { next(error); }
+});
 app.use(passport.initialize());
 
 const createHttpError = (statusCode, message, details) => {
@@ -69,7 +89,7 @@ const createPriceLabel = (priceValue) => `Rs ${priceValue}`;
 
 const toJson = (document) => document.toJSON();
 
-const requireAdmin = verifyToken;
+const requireAdmin = [verifyToken, requireRole('admin')];
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -99,6 +119,7 @@ const createAuthToken = (user) =>
       id: user.id,
       email: user.email,
       name: user.name,
+      role: user.role,
     },
     getJwtSecret(),
     { expiresIn: '7d' },
@@ -109,6 +130,7 @@ const serializeAuthUser = (user) => ({
   name: user.name,
   email: user.email,
   provider: user.provider,
+  role: user.role,
 });
 
 const sendAuthSuccess = (res, user) => {
@@ -153,6 +175,8 @@ const loginValidation = [
   body('password').notEmpty().withMessage('Password is required.'),
 ];
 
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 const validateProductPayload = (payload, { partial = false } = {}) => {
   const requiredFields = [
     'name',
@@ -186,8 +210,8 @@ const validateProductPayload = (payload, { partial = false } = {}) => {
     });
   }
 
-  if ('priceValue' in payload && Number.isNaN(Number(payload.priceValue))) {
-    throw createHttpError(400, 'Product priceValue must be numeric.');
+  if ('priceValue' in payload && (!Number.isFinite(Number(payload.priceValue)) || Number(payload.priceValue) < 0)) {
+    throw createHttpError(400, 'Product priceValue must be a non-negative number.');
   }
 };
 
@@ -205,6 +229,14 @@ const validateRawMaterialPayload = (payload, { partial = false } = {}) => {
     throw createHttpError(400, 'Invalid raw material payload.', {
       missingFields,
     });
+  }
+
+  if (['entryDate', 'expiryDate'].every((field) => field in payload)) {
+    const entryDate = Date.parse(payload.entryDate);
+    const expiryDate = Date.parse(payload.expiryDate);
+    if (Number.isNaN(entryDate) || Number.isNaN(expiryDate) || expiryDate < entryDate) {
+      throw createHttpError(400, 'Raw material dates are invalid.');
+    }
   }
 };
 
@@ -224,8 +256,11 @@ const validateFinishedGoodsPayload = (payload, { partial = false } = {}) => {
     });
   }
 
-  if ('shelfLifeDays' in payload && Number.isNaN(Number(payload.shelfLifeDays))) {
-    throw createHttpError(400, 'Finished good shelfLifeDays must be numeric.');
+  if ('shelfLifeDays' in payload && (!Number.isInteger(Number(payload.shelfLifeDays)) || Number(payload.shelfLifeDays) < 1)) {
+    throw createHttpError(400, 'Finished good shelfLifeDays must be a positive whole number.');
+  }
+  if ('productionDate' in payload && Number.isNaN(Date.parse(payload.productionDate))) {
+    throw createHttpError(400, 'Finished good productionDate is invalid.');
   }
 };
 
@@ -390,6 +425,7 @@ app.post(
       email: normalizedEmail,
       password: hashedPassword,
       provider: 'local',
+      role: 'user',
     });
 
     sendAuthSuccess(res, user);
@@ -439,12 +475,13 @@ app.get('/api/auth/google/callback', (req, res, next) => {
 
   passport.authenticate('google', {
     session: false,
-    failureRedirect: `${frontendOrigin}/login?error=google`,
+    failureRedirect: `${frontendOrigins[0]}/login?error=google`,
   })(req, res, next);
 }, (req, res) => {
   const token = createAuthToken(req.user);
-  const redirectUrl = new URL('/auth/google/success', frontendOrigin);
-  redirectUrl.searchParams.set('token', token);
+  const redirectUrl = new URL('/auth/google/success', frontendOrigins[0]);
+  // A fragment is never sent to servers, avoiding JWT leakage through server logs and referrers.
+  redirectUrl.hash = new URLSearchParams({ token }).toString();
   res.redirect(redirectUrl.toString());
 });
 
@@ -454,7 +491,13 @@ app.get('/api/auth/verify', verifyToken, (req, res) => {
   });
 });
 
-app.get('/api/products', async (_req, res) => {
+// The landing page has a deliberately limited catalog; management APIs remain authenticated.
+app.get('/api/public/products', async (_req, res) => {
+  const products = await Product.find().select('name shortLabel category origin weight priceValue tagline highlights tone imageGradient description');
+  sendSuccess(res, products, 200, { total: products.length, currency: 'INR' });
+});
+
+app.get('/api/products', verifyToken, async (_req, res) => {
   const products = await Product.find();
   sendSuccess(res, products, 200, {
     total: products.length,
@@ -463,20 +506,21 @@ app.get('/api/products', async (_req, res) => {
   });
 });
 
-app.get('/api/products/search', async (req, res) => {
+app.get('/api/products/search', verifyToken, async (req, res) => {
   const query = String(req.query.q ?? '').trim();
   if (!query) {
     throw createHttpError(400, 'Search query `q` is required.');
   }
 
+  const safeQuery = escapeRegex(query);
   const results = await Product.find({
     $or: [
-      { name: { $regex: query, $options: 'i' } },
-      { shortLabel: { $regex: query, $options: 'i' } },
-      { category: { $regex: query, $options: 'i' } },
-      { origin: { $regex: query, $options: 'i' } },
-      { tagline: { $regex: query, $options: 'i' } },
-      { description: { $regex: query, $options: 'i' } },
+      { name: { $regex: safeQuery, $options: 'i' } },
+      { shortLabel: { $regex: safeQuery, $options: 'i' } },
+      { category: { $regex: safeQuery, $options: 'i' } },
+      { origin: { $regex: safeQuery, $options: 'i' } },
+      { tagline: { $regex: safeQuery, $options: 'i' } },
+      { description: { $regex: safeQuery, $options: 'i' } },
     ],
   });
 
@@ -486,7 +530,7 @@ app.get('/api/products/search', async (req, res) => {
   });
 });
 
-app.get('/api/products/:id', async (req, res) => {
+app.get('/api/products/:id', verifyToken, async (req, res) => {
   const product = await Product.findById(req.params.id);
   if (!product) {
     throw createHttpError(404, 'Product not found.');
@@ -674,6 +718,10 @@ app.use((_req, _res, next) => {
 });
 
 app.use((error, _req, res, _next) => {
+  if (error.name === 'CastError') {
+    res.status(400).json({ success: false, error: { message: 'Invalid resource identifier.', details: null } });
+    return;
+  }
   if (error.code === 11000 && error.keyPattern?.email) {
     res.status(400).json({
       success: false,
@@ -686,7 +734,7 @@ app.use((error, _req, res, _next) => {
   }
 
   const statusCode = error.statusCode || 500;
-  const message = error.message || 'Internal server error.';
+  const message = statusCode >= 500 ? 'Internal server error.' : error.message || 'Request failed.';
 
   res.status(statusCode).json({
     success: false,
@@ -698,11 +746,28 @@ app.use((error, _req, res, _next) => {
 });
 
 const startServer = async () => {
+  for (const requiredVariable of ['MONGO_URI', 'JWT_SECRET']) {
+    if (!process.env[requiredVariable]) throw new Error(`${requiredVariable} must be configured.`);
+  }
+  if (process.env.NODE_ENV === 'production' && frontendOrigins.length === 0) {
+    throw new Error('FRONTEND_ORIGIN must be configured in production.');
+  }
   await connectDB();
+  const adminEmail = process.env.ADMIN_EMAIL || process.env.ADMIN_USERNAME;
+  if (adminEmail && process.env.ADMIN_PASSWORD) {
+    const email = adminEmail.toLowerCase();
+    const existingAdmin = await User.findOne({ email });
+    if (!existingAdmin) {
+      await User.create({ name: process.env.ADMIN_NAME || 'Administrator', email, password: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12), provider: 'local', role: 'admin' });
+    } else if (existingAdmin.role !== 'admin') {
+      existingAdmin.role = 'admin';
+      await existingAdmin.save();
+    }
+  }
   await seedDatabase();
 
   app.listen(port, () => {
-    console.log(`HimShakti API listening on http://localhost:${port}`);
+    console.log(`HimShakti API listening on port ${port}`);
   });
 };
 

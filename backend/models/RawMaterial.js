@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
+import { randomUUID } from 'node:crypto';
 
 const rawMaterialSchema = new mongoose.Schema(
   {
     _id: {
       type: String,
-      default: () => `rm-${Date.now()}`,
+      default: () => `rm-${randomUUID()}`,
     },
     item: {
       type: String,

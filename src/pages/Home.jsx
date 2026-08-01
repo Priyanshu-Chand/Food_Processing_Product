@@ -25,7 +25,7 @@ const storyPillars = [
 ];
 
 export default function Home() {
-  const { data: products, isLoading, error, refetch } = useApiResource('/products', []);
+  const { data: products, isLoading, error, refetch } = useApiResource('/public/products', []);
   const [quantities, setQuantities] = useState({});
 
   useEffect(() => {

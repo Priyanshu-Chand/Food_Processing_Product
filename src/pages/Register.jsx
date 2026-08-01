@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { FiUserPlus } from 'react-icons/fi';
+import { FcGoogle } from 'react-icons/fc';
 import Button from '../components/Button';
-import { getAuthToken, setAuthToken } from '../lib/adminAuth';
+import { setAuthToken } from '../lib/adminAuth';
 import { apiRequest, API_BASE_URL } from '../lib/api';
 
 export default function Register() {
@@ -14,10 +15,6 @@ export default function Register() {
   });
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  if (getAuthToken()) {
-    return <Navigate replace to="/admin/dashboard" />;
-  }
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -32,7 +29,7 @@ export default function Register() {
       });
 
       setAuthToken(response.data.token);
-      navigate('/admin/dashboard', { replace: true });
+      navigate('/dashboard', { replace: true });
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -103,11 +100,12 @@ export default function Register() {
             <Button
               className="w-full"
               onClick={() => {
-                window.location.href = `${API_BASE_URL}/auth/google`;
+                window.location.assign(`${API_BASE_URL}/auth/google`);
               }}
               variant="secondary"
             >
-              Continue with Google
+              <FcGoogle className="text-xl" />
+              Sign up with Google
             </Button>
             <p className="text-center text-sm text-ink/65">
               Already have an account?{' '}
