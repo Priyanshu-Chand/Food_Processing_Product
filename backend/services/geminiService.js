@@ -4,15 +4,21 @@ const createServiceError = (statusCode, message) => {
   return error;
 };
 
+
 const callGeminiJson = async (prompt, responseSchema, temperature) => {
   if (!process.env.GEMINI_API_KEY) {
     throw createServiceError(503, 'GEMINI_API_KEY is not configured.');
   }
 
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-    {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+  let response;
+  let result;
+
+  // Retry temporary Gemini service failures up to 2 times.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -26,15 +32,35 @@ const callGeminiJson = async (prompt, responseSchema, temperature) => {
           temperature,
         },
       }),
-    },
-  );
+      signal: AbortSignal.timeout(30000),
+    });
 
-  const result = await response.json();
-  if (!response.ok) {
-    throw createServiceError(502, result?.error?.message || 'Gemini request failed.');
+    result = await response.json();
+
+    if (response.ok) {
+      break;
+    }
+
+    const retryableStatuses = [429, 500, 502, 503, 504];
+
+    if (!retryableStatuses.includes(response.status) || attempt === 2) {
+      throw createServiceError(
+        502,
+        result?.error?.message || 'Gemini request failed.',
+      );
+    }
+
+    console.warn(
+      `[GEMINI] Temporary error ${response.status}. Retry ${attempt + 1}/2.`,
+    );
+
+    await new Promise((resolve) =>
+      setTimeout(resolve, 1000 * (attempt + 1)),
+    );
   }
 
   const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
   if (!text) {
     throw createServiceError(502, 'Gemini returned no content.');
   }
