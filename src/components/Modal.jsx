@@ -16,7 +16,7 @@ export default function Modal({ children, isOpen, title, onClose }) {
       {isOpen ? (
         <motion.div
           animate={{ opacity: 1 }}
-          className="fixed inset-0 z-50 grid place-items-center bg-[#1d2b20]/45 px-4 py-10 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#1d2b20]/45 p-4 backdrop-blur-sm md:items-center md:p-6"
           exit={{ opacity: 0 }}
           initial={{ opacity: 0 }}
           onClick={onClose}
@@ -24,7 +24,7 @@ export default function Modal({ children, isOpen, title, onClose }) {
           <motion.div
             animate={{ opacity: 1, y: 0, scale: 1 }}
             aria-modal="true"
-            className="glass-card max-h-[calc(100vh-3rem)] w-full max-w-2xl overflow-y-auto p-6"
+            className="glass-card my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden p-5 md:p-6"
             role="dialog"
             exit={{ opacity: 0, y: 12, scale: 0.98 }}
             initial={{ opacity: 0, y: 18, scale: 0.98 }}
@@ -44,7 +44,9 @@ export default function Modal({ children, isOpen, title, onClose }) {
                 Close
               </button>
             </div>
-            {children}
+            <div className="min-h-0 overflow-y-auto overscroll-contain pr-1">
+              {children}
+            </div>
           </motion.div>
         </motion.div>
       ) : null}

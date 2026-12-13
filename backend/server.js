@@ -20,11 +20,15 @@ import {
   initialSalesSeries,
 } from './data/seedData.js';
 import FinishedGood from './models/FinishedGood.js';
+import PackagingBrief from './models/PackagingBrief.js';
 import Product from './models/Product.js';
 import RawMaterial from './models/RawMaterial.js';
 import User from './models/User.js';
 import AiGeneration from './models/AiGeneration.js';
+import Order from './models/Order.js';
 import verifyToken, { requireRole } from './middleware/verifyToken.js';
+import { sendOrderInvoice } from './services/orderEmailService.js';
+import { findSafeProductPhoto } from './services/unsplashService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,9 +36,17 @@ const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.join(__dirname, '.env') });
 
 const app = express();
+// Render and other managed hosts sit behind a reverse proxy; this keeps rate-limit client IPs correct.
+app.set('trust proxy', 1);
 const port = Number(process.env.PORT) || 5000;
-const frontendOrigins = (process.env.FRONTEND_ORIGIN || '').split(',').map((origin) => origin.trim()).filter(Boolean);
+const frontendOrigins = (process.env.FRONTEND_ORIGIN || '')
+  .split(',')
+  .map((origin) => origin.trim().replace(/\/$/, ''))
+  .filter(Boolean);
 const isGoogleOAuthConfigured = configurePassport(passport);
+const businessWhatsAppNumber = String(process.env.BUSINESS_WHATSAPP_NUMBER || '918384821028').replace(/\D/g, '');
+const businessPhoneDisplay = process.env.BUSINESS_PHONE_DISPLAY || '+91 83848 21028';
+const businessUpiId = String(process.env.BUSINESS_UPI_ID || '').trim();
 
 app.use(
   helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }),
@@ -42,7 +54,7 @@ app.use(
 app.use(
   cors({
     origin(origin, callback) {
-      if (!origin || frontendOrigins.includes(origin)) {
+      if (!origin || frontendOrigins.includes(origin.replace(/\/$/, ''))) {
         callback(null, true);
         return;
       }
@@ -102,6 +114,17 @@ const authLimiter = rateLimit({
       message: 'Too many authentication attempts. Please try again later.',
       details: null,
     },
+  },
+});
+
+const orderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: { message: 'Too many order attempts. Please try again later.', details: null },
   },
 });
 
@@ -171,8 +194,25 @@ const registerValidation = [
 ];
 
 const loginValidation = [
-  body('email').isEmail().withMessage('A valid email is required.').normalizeEmail(),
+  // Customer accounts use email; the one configured owner account may use ADMIN_USERNAME.
+  body('email').trim().isLength({ min: 1, max: 254 }).withMessage('Email or admin ID is required.'),
   body('password').notEmpty().withMessage('Password is required.'),
+];
+
+const orderValidation = [
+  body('items').isArray({ min: 1, max: 20 }).withMessage('Add between 1 and 20 products to your order.'),
+  body('items.*.productId').isString().trim().isLength({ min: 1, max: 100 }).withMessage('Invalid product.'),
+  body('items.*.quantity').isInt({ min: 1, max: 50 }).withMessage('Quantity must be between 1 and 50.'),
+  body('customer.name').trim().isLength({ min: 2, max: 100 }).withMessage('Enter your name.'),
+  body('customer.phone').trim().matches(/^[+0-9()\s-]{7,20}$/).withMessage('Enter a valid phone number.'),
+  body('customer.email').isEmail().withMessage('Enter a valid email address.').normalizeEmail(),
+  body('customer.address').trim().isLength({ min: 8, max: 500 }).withMessage('Enter a complete delivery address.'),
+  body('paymentMethod').isIn(['cod', 'upi']).withMessage('Choose Cash on Delivery or UPI.'),
+];
+
+const orderStatusValidation = [
+  body('orderStatus').isIn(['pending', 'confirmed', 'preparing', 'ready', 'delivered', 'cancelled'])
+    .withMessage('Invalid order status.'),
 ];
 
 const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -212,6 +252,24 @@ const validateProductPayload = (payload, { partial = false } = {}) => {
 
   if ('priceValue' in payload && (!Number.isFinite(Number(payload.priceValue)) || Number(payload.priceValue) < 0)) {
     throw createHttpError(400, 'Product priceValue must be a non-negative number.');
+  }
+
+  const catalogText = ['name', 'shortLabel', 'category', 'origin', 'tagline', 'tone', 'description', 'imageSearchQuery']
+    .map((field) => payload[field])
+    .concat(Array.isArray(payload.highlights) ? payload.highlights : [])
+    .filter(Boolean)
+    .join(' ');
+  if (/\b(adult|porn(?:ography)?|sexual|sex|nude|nudity|escort|fetish|onlyfans|xxx|viagra)\b/i.test(catalogText)) {
+    throw createHttpError(400, 'This catalog accepts family-friendly food products only.');
+  }
+
+  if ('imageUrl' in payload && payload.imageUrl) {
+    try {
+      const imageUrl = new URL(payload.imageUrl);
+      if (imageUrl.protocol !== 'https:' || payload.imageUrl.length > 2000) throw new Error();
+    } catch {
+      throw createHttpError(400, 'Product image URL must be a valid HTTPS URL.');
+    }
   }
 };
 
@@ -262,6 +320,25 @@ const validateFinishedGoodsPayload = (payload, { partial = false } = {}) => {
   if ('productionDate' in payload && Number.isNaN(Date.parse(payload.productionDate))) {
     throw createHttpError(400, 'Finished good productionDate is invalid.');
   }
+};
+
+const validatePackagingPayload = (payload, { partial = false } = {}) => {
+  const requiredFields = ['title', 'mood', 'colors', 'typography', 'material', 'labelHierarchy', 'labelDetails'];
+  const missingFields = requiredFields.filter((field) => {
+    if (partial && !(field in payload)) return false;
+    return Array.isArray(payload[field]) ? payload[field].length === 0 : !String(payload[field] ?? '').trim();
+  });
+  if (missingFields.length) throw createHttpError(400, 'Invalid packaging payload.', { missingFields });
+};
+
+const normalizePackagingPayload = (payload) => {
+  const normalized = { ...payload };
+  for (const field of ['colors', 'labelHierarchy', 'labelDetails']) {
+    if (Array.isArray(normalized[field])) {
+      normalized[field] = normalized[field].map((item) => String(item).trim()).filter(Boolean);
+    }
+  }
+  return normalized;
 };
 
 const normalizeProductPayload = (payload) => {
@@ -333,6 +410,27 @@ const buildInventoryStatus = (rawMaterials, finishedGoods) => {
   }));
 };
 
+const populateMissingProductImages = async () => {
+  if (!process.env.UNSPLASH_ACCESS_KEY) return { updatedCount: 0, failures: [] };
+
+  const products = await Product.find({ $or: [{ imageUrl: '' }, { imageUrl: null }, { imageUrl: { $exists: false } }] }).limit(20);
+  const failures = [];
+  let updatedCount = 0;
+
+  for (const product of products) {
+    try {
+      const image = await findSafeProductPhoto({ name: product.name, category: product.category, imageSearchQuery: product.imageSearchQuery });
+      await Product.findByIdAndUpdate(product.id, { $set: image }, { runValidators: true });
+      updatedCount += 1;
+    } catch (error) {
+      failures.push(product.name);
+      console.error(`Product image suggestion failed for ${product.id}: ${error.message}`);
+    }
+  }
+
+  return { updatedCount, failures };
+};
+
 const buildDashboardStats = (products, rawMaterials, finishedGoods) => {
   const latestSales = initialSalesSeries.at(-1) ?? { revenue: 0, orders: 0 };
   const warningCount =
@@ -363,16 +461,24 @@ const buildDashboardStats = (products, rawMaterials, finishedGoods) => {
 };
 
 const seedDatabase = async () => {
-  const [productCount, rawMaterialCount, finishedGoodCount] = await Promise.all([
+  const [productCount, rawMaterialCount, finishedGoodCount, packagingCount] = await Promise.all([
     Product.countDocuments(),
     RawMaterial.countDocuments(),
     FinishedGood.countDocuments(),
+    PackagingBrief.countDocuments(),
   ]);
 
   await Promise.all([
-    productCount === 0 ? Product.insertMany(initialProducts) : Promise.resolve(),
+    productCount === 0
+      ? Product.insertMany(initialProducts)
+      : Product.find({ _id: { $in: initialProducts.map((product) => product._id) } }).select('_id').then((existingProducts) => {
+        const existingIds = new Set(existingProducts.map((product) => product.id));
+        const missingProducts = initialProducts.filter((product) => !existingIds.has(product._id));
+        return missingProducts.length ? Product.insertMany(missingProducts) : Promise.resolve();
+      }),
     rawMaterialCount === 0 ? RawMaterial.insertMany(initialRawMaterials) : Promise.resolve(),
     finishedGoodCount === 0 ? FinishedGood.insertMany(initialFinishedGoods) : Promise.resolve(),
+    packagingCount === 0 ? PackagingBrief.insertMany(initialPackagingBriefs) : Promise.resolve(),
   ]);
 };
 
@@ -392,6 +498,8 @@ app.get('/', (_req, res) => {
         '/api/inventory/raw-materials',
         '/api/inventory/finished-goods',
         '/api/packaging',
+        '/api/orders',
+        '/api/admin/orders',
         '/api/ai-samples',
         '/api/ai/product-description',
         '/api/ai/chat',
@@ -403,6 +511,15 @@ app.get('/', (_req, res) => {
 
 app.get('/api/health', (_req, res) => {
   sendSuccess(res, { status: 'ok', port, timestamp: new Date().toISOString() });
+});
+
+app.get('/api/public/contact', (_req, res) => {
+  sendSuccess(res, {
+    phone: businessPhoneDisplay,
+    whatsappNumber: businessWhatsAppNumber,
+    address: process.env.BUSINESS_ADDRESS || 'Haldwani, Uttarakhand, India',
+    upiId: businessUpiId,
+  });
 });
 
 app.post(
@@ -493,8 +610,54 @@ app.get('/api/auth/verify', verifyToken, (req, res) => {
 
 // The landing page has a deliberately limited catalog; management APIs remain authenticated.
 app.get('/api/public/products', async (_req, res) => {
-  const products = await Product.find().select('name shortLabel category origin weight priceValue tagline highlights tone imageGradient description');
+  const products = await Product.find().select('name shortLabel category origin weight priceValue tagline highlights tone imageGradient imageUrl imageAlt imageAttribution description');
   sendSuccess(res, products, 200, { total: products.length, currency: 'INR' });
+});
+
+// Customer prices and totals are deliberately calculated from the database, never accepted from the browser.
+app.post('/api/orders', orderLimiter, orderValidation, handleValidationErrors, async (req, res) => {
+  const requestedItems = req.body.items;
+  const productIds = [...new Set(requestedItems.map((item) => item.productId))];
+  const products = await Product.find({ _id: { $in: productIds } });
+  const productById = new Map(products.map((product) => [product.id, product]));
+
+  if (productById.size !== productIds.length) {
+    throw createHttpError(400, 'One or more selected products are no longer available. Refresh your cart and try again.');
+  }
+
+  const items = requestedItems.map(({ productId, quantity }) => {
+    const product = productById.get(productId);
+    const safeQuantity = Number(quantity);
+    const unitPrice = Number(product.priceValue);
+    return {
+      productId: product.id,
+      name: product.name,
+      weight: product.weight,
+      quantity: safeQuantity,
+      unitPrice,
+      lineTotal: unitPrice * safeQuantity,
+    };
+  });
+  const totalAmount = items.reduce((sum, item) => sum + item.lineTotal, 0);
+  const invoiceNumber = `HS-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+  const order = await Order.create({
+    invoiceNumber,
+    customer: req.body.customer,
+    items,
+    totalAmount,
+    paymentMethod: req.body.paymentMethod,
+  });
+
+  let emailDelivered = false;
+  try {
+    const emailResult = await sendOrderInvoice(order);
+    emailDelivered = emailResult.sent;
+  } catch (error) {
+    // Email is an optional delivery channel; a mail provider outage must not lose a paid/placed order.
+    console.error(`Invoice email failed for ${order.invoiceNumber}: ${error.message}`);
+  }
+
+  sendSuccess(res, { order, emailDelivered }, 201);
 });
 
 app.get('/api/products', verifyToken, async (_req, res) => {
@@ -541,8 +704,43 @@ app.get('/api/products/:id', verifyToken, async (req, res) => {
 
 app.post('/api/products', requireAdmin, async (req, res) => {
   validateProductPayload(req.body);
-  const product = await Product.create(normalizeProductPayload(req.body));
+  const payload = normalizeProductPayload(req.body);
+  // New catalog entries automatically receive a safe photo when the optional free provider is configured.
+  if (!payload.imageUrl && process.env.UNSPLASH_ACCESS_KEY) {
+    try {
+      Object.assign(payload, await findSafeProductPhoto({ name: payload.name, category: payload.category, imageSearchQuery: payload.imageSearchQuery }));
+    } catch (error) {
+      // A temporary image-provider failure should never stop an admin from publishing a valid food product.
+      console.error(`Automatic product image suggestion failed for ${payload.name}: ${error.message}`);
+    }
+  }
+  const product = await Product.create(payload);
   sendSuccess(res, product, 201);
+});
+
+app.post('/api/products/suggest-image', requireAdmin, async (req, res) => {
+  const name = String(req.body.name ?? '').trim();
+  const category = String(req.body.category ?? '').trim();
+  if (!name || !category) throw createHttpError(400, 'Product name and category are required to find an image.');
+  validateProductPayload({
+    name,
+    shortLabel: name,
+    category,
+    origin: 'Image search',
+    weight: '1',
+    priceValue: 0,
+    tagline: name,
+    highlights: ['Food'],
+    tone: 'Safe',
+    imageGradient: 'from-[#2D6A4F] via-[#7EA172] to-[#E2B870]',
+    description: name,
+  });
+  const image = await findSafeProductPhoto({ name, category, imageSearchQuery: String(req.body.imageSearchQuery ?? '').trim() });
+  sendSuccess(res, image);
+});
+
+app.post('/api/products/backfill-images', requireAdmin, async (_req, res) => {
+  sendSuccess(res, await populateMissingProductImages());
 });
 
 app.put('/api/products/:id', requireAdmin, async (req, res) => {
@@ -567,6 +765,21 @@ app.delete('/api/products/:id', requireAdmin, async (req, res) => {
   res.status(204).send();
 });
 
+app.get('/api/admin/orders', requireAdmin, async (_req, res) => {
+  const orders = await Order.find().sort({ createdAt: -1 }).limit(250);
+  sendSuccess(res, orders, 200, { total: orders.length });
+});
+
+app.patch('/api/admin/orders/:id/status', requireAdmin, orderStatusValidation, handleValidationErrors, async (req, res) => {
+  const order = await Order.findByIdAndUpdate(
+    req.params.id,
+    { orderStatus: req.body.orderStatus },
+    { new: true, runValidators: true },
+  );
+  if (!order) throw createHttpError(404, 'Order not found.');
+  sendSuccess(res, order);
+});
+
 app.get('/api/dashboard', verifyToken, async (_req, res) => {
   const [products, rawMaterials, finishedGoods] = await Promise.all([
     Product.find(),
@@ -574,7 +787,7 @@ app.get('/api/dashboard', verifyToken, async (_req, res) => {
     FinishedGood.find(),
   ]);
   const [user, aiGenerations] = await Promise.all([
-    User.findById(_req.user.id).select('name email provider'),
+    User.findById(_req.user.id).select('name email provider role'),
     AiGeneration.find({ userId: _req.user.id }).sort({ createdAt: -1 }).limit(5),
   ]);
   const productData = products.map(toJson);
@@ -691,10 +904,33 @@ app.delete('/api/inventory/finished-goods/:id', requireAdmin, async (req, res) =
   res.status(204).send();
 });
 
-app.get('/api/packaging', verifyToken, (_req, res) => {
-  sendSuccess(res, initialPackagingBriefs, 200, {
-    total: initialPackagingBriefs.length,
+app.get('/api/packaging', verifyToken, async (_req, res) => {
+  const briefs = await PackagingBrief.find().sort({ createdAt: -1 });
+  sendSuccess(res, briefs, 200, {
+    total: briefs.length,
   });
+});
+
+app.post('/api/packaging', requireAdmin, async (req, res) => {
+  validatePackagingPayload(req.body);
+  const brief = await PackagingBrief.create(normalizePackagingPayload(req.body));
+  sendSuccess(res, brief, 201);
+});
+
+app.put('/api/packaging/:id', requireAdmin, async (req, res) => {
+  validatePackagingPayload(req.body, { partial: true });
+  const brief = await PackagingBrief.findByIdAndUpdate(req.params.id, normalizePackagingPayload(req.body), {
+    new: true,
+    runValidators: true,
+  });
+  if (!brief) throw createHttpError(404, 'Packaging brief not found.');
+  sendSuccess(res, brief);
+});
+
+app.delete('/api/packaging/:id', requireAdmin, async (req, res) => {
+  const brief = await PackagingBrief.findByIdAndDelete(req.params.id);
+  if (!brief) throw createHttpError(404, 'Packaging brief not found.');
+  res.status(204).send();
 });
 
 app.use('/api/ai', aiRoutes);
@@ -768,6 +1004,13 @@ const startServer = async () => {
 
   app.listen(port, () => {
     console.log(`HimShakti API listening on port ${port}`);
+    // Existing products get a one-time, persisted safe-photo backfill after startup.
+    populateMissingProductImages()
+      .then(({ updatedCount, failures }) => {
+        if (updatedCount) console.log(`Saved safe product images for ${updatedCount} catalog item(s).`);
+        if (failures.length) console.warn(`No safe image saved for: ${failures.join(', ')}`);
+      })
+      .catch((error) => console.error(`Product image backfill could not start: ${error.message}`));
   });
 };
 

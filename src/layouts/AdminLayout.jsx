@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { FiBell, FiBox, FiCpu, FiDroplet, FiHome, FiLogOut, FiPackage, FiPieChart, FiSearch } from 'react-icons/fi';
+import { FiBell, FiBox, FiCpu, FiDroplet, FiHome, FiLogOut, FiPackage, FiPieChart, FiSearch, FiShoppingBag } from 'react-icons/fi';
 import Sidebar from '../components/Sidebar';
 import ThemeToggle from '../components/ThemeToggle';
 import useAuth from '../hooks/useAuth';
@@ -29,15 +29,20 @@ const pageMeta = {
     title: 'Unit Economics',
     summary: 'Calculate product profitability with visual cost breakdowns.',
   },
+  '/admin/orders': {
+    title: 'Customer Orders',
+    summary: 'Review customer details, invoice totals, and preparation status in one secure queue.',
+  },
 };
 
 const mobileLinks = [
   { label: 'Dashboard', to: '/admin/dashboard', icon: FiHome },
-  { label: 'Products', to: '/admin/products', icon: FiBox },
+  { label: 'Catalog', to: '/admin/products', icon: FiBox, adminOnly: true },
   { label: 'Inventory', to: '/admin/inventory', icon: FiDroplet },
   { label: 'AI', to: '/admin/ai-generator', icon: FiCpu },
   { label: 'Packaging', to: '/admin/packaging', icon: FiPackage },
   { label: 'Economics', to: '/admin/economics', icon: FiPieChart },
+  { label: 'Orders', to: '/admin/orders', icon: FiShoppingBag, adminOnly: true },
 ];
 
 export default function AdminLayout() {
@@ -46,7 +51,7 @@ export default function AdminLayout() {
   const { user, logout } = useAuth();
   const isAdmin = user?.role === 'admin';
   const meta = pageMeta[location.pathname] ?? pageMeta['/admin/dashboard'];
-  const workspaceLinks = mobileLinks.map((link) => ({
+  const workspaceLinks = mobileLinks.filter((link) => !link.adminOnly || isAdmin).map((link) => ({
     ...link,
     to: isAdmin ? link.to : link.to.replace('/admin/dashboard', '/dashboard').replace('/admin/ai-generator', '/generator').replace('/admin', ''),
   }));

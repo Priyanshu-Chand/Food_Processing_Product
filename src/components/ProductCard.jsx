@@ -1,8 +1,8 @@
 import { motion } from 'framer-motion';
-import { FiMinus, FiPlus, FiShoppingBag } from 'react-icons/fi';
+import { FiCheckCircle, FiMinus, FiPlus, FiShoppingBag } from 'react-icons/fi';
 import Button from './Button';
 
-export default function ProductCard({ product, quantity, onDecrease, onIncrease, onOrder }) {
+export default function ProductCard({ product, quantity, onDecrease, onIncrease, onOrder, isInCart = false }) {
   return (
     <motion.article
       className="glass-card overflow-hidden"
@@ -10,10 +10,12 @@ export default function ProductCard({ product, quantity, onDecrease, onIncrease,
       transition={{ duration: 0.25 }}
     >
       <div className={`relative h-48 overflow-hidden bg-gradient-to-br ${product.imageGradient}`}>
+        {product.imageUrl ? <img alt={product.imageAlt || product.name} className="absolute inset-0 h-full w-full object-cover" loading="lazy" onError={(event) => { event.currentTarget.style.display = 'none'; }} src={product.imageUrl} /> : null}
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.4),transparent_35%)]" />
         <div className="absolute left-5 top-5 rounded-full bg-white/30 px-3 py-1 text-xs font-semibold uppercase tracking-[0.25em] text-white">
           {product.category}
         </div>
+        {isInCart ? <div className="absolute right-5 top-5 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-white shadow-lg"><FiCheckCircle /> Added</div> : null}
         <div className="absolute bottom-5 left-5 right-5 flex items-end justify-between text-white">
           <div>
             <p className="text-sm uppercase tracking-[0.3em] text-white/80">{product.origin}</p>
@@ -23,6 +25,7 @@ export default function ProductCard({ product, quantity, onDecrease, onIncrease,
             {product.weight}
           </div>
         </div>
+        {product.imageAttribution?.profileUrl ? <a className="absolute bottom-1 right-2 rounded bg-black/35 px-1.5 py-0.5 text-[9px] text-white/90 hover:bg-black/55" href={product.imageAttribution.profileUrl} rel="noreferrer" target="_blank">Photo by {product.imageAttribution.photographer || 'contributor'} on Unsplash</a> : null}
       </div>
 
       <div className="space-y-4 p-5">
@@ -69,7 +72,7 @@ export default function ProductCard({ product, quantity, onDecrease, onIncrease,
 
           <Button className="px-4 py-3" onClick={onOrder}>
             <FiShoppingBag />
-            Order Now
+            Add to order
           </Button>
         </div>
       </div>

@@ -58,6 +58,28 @@ const productSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
+    imageUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    imageAlt: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 220,
+    },
+    imageSearchQuery: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 180,
+    },
+    imageAttribution: {
+      photographer: { type: String, default: '', trim: true, maxlength: 160 },
+      profileUrl: { type: String, default: '', trim: true, maxlength: 2000 },
+      photoUrl: { type: String, default: '', trim: true, maxlength: 2000 },
+    },
     description: {
       type: String,
       required: true,

@@ -6,8 +6,10 @@ import ErrorState from '../components/ErrorState';
 import Loader from '../components/Loader';
 import MapComponent from '../components/MapComponent';
 import ProductCard from '../components/ProductCard';
+import CartSnackbar from '../components/CartSnackbar';
 import useApiResource from '../hooks/useApiResource';
-import { buildWhatsAppLink } from '../utils/whatsapp';
+import { buildGeneralInquiryLink } from '../utils/whatsapp';
+import useCart from '../hooks/useCart';
 
 const storyPillars = [
   {
@@ -26,7 +28,10 @@ const storyPillars = [
 
 export default function Home() {
   const { data: products, isLoading, error, refetch } = useApiResource('/public/products', []);
+  const { data: contact } = useApiResource('/public/contact', { whatsappNumber: '', phone: '', address: '' });
   const [quantities, setQuantities] = useState({});
+  const { addItem, items, itemCount, removeItem, updateQuantity: updateCartQuantity } = useCart();
+  const [lastAddedProduct, setLastAddedProduct] = useState('');
 
   useEffect(() => {
     setQuantities((previous) =>
@@ -36,21 +41,28 @@ export default function Home() {
 
   const featuredProducts = products.slice(0, 6);
 
-  const updateQuantity = (id, delta) => {
+  const updateQuantity = (product, delta) => {
+    const cartItem = items.find((item) => item.id === product.id);
+    if (cartItem) {
+      const nextQuantity = cartItem.quantity + delta;
+      if (nextQuantity <= 0) removeItem(product.id);
+      else updateCartQuantity(product.id, nextQuantity);
+      return;
+    }
     setQuantities((previous) => ({
       ...previous,
-      [id]: Math.max(1, (previous[id] ?? 1) + delta),
+      [product.id]: Math.max(1, (previous[product.id] ?? 1) + delta),
     }));
   };
 
   const orderProduct = (product) => {
+    if (items.some((item) => item.id === product.id)) {
+      setLastAddedProduct(product.name);
+      return;
+    }
     const quantity = quantities[product.id] ?? 1;
-    const link = buildWhatsAppLink({
-      productName: product.name,
-      quantity,
-      address: '',
-    });
-    window.open(link, '_blank', 'noopener,noreferrer');
+    addItem(product, quantity);
+    setLastAddedProduct(product.name);
   };
 
   if (isLoading) {
@@ -100,19 +112,13 @@ export default function Home() {
                   Explore Products
                   <FiArrowRight />
                 </Link>
-                <a
+                <Link
                   className="inline-flex items-center gap-2 rounded-full border border-primary/15 bg-white/70 px-5 py-3.5 font-semibold text-primary transition hover:border-primary/30 hover:bg-white"
-                  href={buildWhatsAppLink({
-                    productName: 'HimShakti Product Catalog',
-                    quantity: 1,
-                    address: '',
-                  })}
-                  rel="noreferrer"
-                  target="_blank"
+                  to="/products"
                 >
                   <FiMessageCircle />
-                  Order on WhatsApp
-                </a>
+                  Start an Order
+                </Link>
               </div>
 
               <div className="mt-10 grid gap-4 sm:grid-cols-3">
@@ -186,11 +192,10 @@ export default function Home() {
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div>
             <p className="subtle-label">Product Catalog</p>
-            <h2 className="section-title mt-3">Healthy, regional, and ready for direct WhatsApp orders.</h2>
+            <h2 className="section-title mt-3">Healthy, regional, and ready for a clear online order.</h2>
           </div>
           <p className="max-w-xl text-sm leading-7 text-ink/70">
-            Each card supports quantity selection and a pre-filled WhatsApp order message for a smoother
-            direct customer buying journey.
+            Each card supports quantity selection, a server-verified invoice, and a clear customer checkout.
           </p>
         </div>
 
@@ -198,11 +203,12 @@ export default function Home() {
           {featuredProducts.map((product) => (
             <ProductCard
               key={product.id}
-              onDecrease={() => updateQuantity(product.id, -1)}
-              onIncrease={() => updateQuantity(product.id, 1)}
+              onDecrease={() => updateQuantity(product, -1)}
+              onIncrease={() => updateQuantity(product, 1)}
               onOrder={() => orderProduct(product)}
               product={product}
-              quantity={quantities[product.id] ?? 1}
+              quantity={items.find((item) => item.id === product.id)?.quantity ?? quantities[product.id] ?? 1}
+              isInCart={items.some((item) => item.id === product.id)}
             />
           ))}
         </div>
@@ -233,23 +239,19 @@ export default function Home() {
                 <p className="text-xs uppercase tracking-[0.3em] text-primary/55">Address</p>
                 <p className="mt-2 flex items-start gap-3 text-sm text-ink/80">
                   <FiMapPin className="mt-1 shrink-0 text-primary" />
-                  Haldwani, Uttarakhand, India
+                  {contact.address || 'Haldwani, Uttarakhand, India'}
                 </p>
               </div>
               <div className="rounded-[24px] bg-mist p-4">
                 <p className="text-xs uppercase tracking-[0.3em] text-primary/55">Contact</p>
                 <p className="mt-2 flex items-center gap-3 text-sm text-ink/80">
                   <FiPhone className="text-primary" />
-                  +91 90000 00000
+                  {contact.phone || 'Contact loading…'}
                 </p>
               </div>
               <a
                 className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-3 font-semibold text-white shadow-lg shadow-accent/20 transition hover:-translate-y-0.5"
-                href={buildWhatsAppLink({
-                  productName: 'General Inquiry',
-                  quantity: 1,
-                  address: '',
-                })}
+                href={buildGeneralInquiryLink(contact.whatsappNumber)}
                 rel="noreferrer"
                 target="_blank"
               >
@@ -260,6 +262,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      <CartSnackbar itemCount={itemCount} onDismiss={() => setLastAddedProduct('')} productName={lastAddedProduct} />
     </div>
   );
 }

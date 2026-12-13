@@ -1,21 +1,25 @@
 import { NavLink } from 'react-router-dom';
 import {
   FiBarChart2,
+  FiBox,
   FiCpu,
   FiDroplet,
   FiHome,
   FiPackage,
   FiPieChart,
+  FiShoppingBag,
   FiSettings,
 } from 'react-icons/fi';
 
 const mainLinks = [
   { label: 'Dashboard', to: '/admin/dashboard', icon: FiHome },
+  { label: 'Catalog', to: '/admin/products', icon: FiBox, adminOnly: true },
   { label: 'AI Generator', to: '/admin/ai-generator', icon: FiCpu },
   { label: 'Inventory', to: '/admin/inventory', icon: FiDroplet },
   { label: 'Analytics', to: '/admin/dashboard', icon: FiBarChart2 },
   { label: 'Packaging', to: '/admin/packaging', icon: FiPackage },
   { label: 'Economics', to: '/admin/economics', icon: FiPieChart },
+  { label: 'Orders', to: '/admin/orders', icon: FiShoppingBag, adminOnly: true },
 ];
 
 const secondaryLinks = [
@@ -24,7 +28,7 @@ const secondaryLinks = [
 ];
 
 export default function Sidebar({ isAdmin = true }) {
-  const links = mainLinks.map((link) => ({
+  const links = mainLinks.filter((link) => !link.adminOnly || isAdmin).map((link) => ({
     ...link,
     to: isAdmin ? link.to : link.to.replace('/admin/dashboard', '/dashboard').replace('/admin/ai-generator', '/generator').replace('/admin', ''),
   }));

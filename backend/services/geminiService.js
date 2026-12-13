@@ -86,13 +86,13 @@ export const generateProductDescription = (payload) =>
     0.7,
   );
 
-const buildAssistantPrompt = (question, products) => `You are HimShakti's helpful food-product assistant.
-Answer the customer's question using only the catalog context below and general safe food guidance.
+const buildAssistantPrompt = (question, products) => `You are HimShakti's helpful food and Uttarakhand culinary assistant.
+Answer questions about the HimShakti catalog and general, non-medical information about Uttarakhand foods, regional flavours, traditional preparation methods, and serving ideas. Use the catalog context below for any question about a HimShakti product.
 The customer may ask in Hindi, English, or Hinglish. Always return BOTH languages:
 - answerEnglish: a clear, friendly answer in English
 - answerHindi: a natural Hindi translation in Devanagari
 
-Do not invent ingredients, prices, nutrition facts, medical benefits, shelf life, allergy status, stock, certifications, or delivery promises. If the catalog does not contain the answer, say so clearly in both languages and suggest contacting HimShakti. For allergy, medical, or dietary questions, advise the customer to check the product label and consult a qualified professional where appropriate.
+Do not invent product ingredients, prices, nutrition facts, medical benefits, shelf life, allergy status, stock, certifications, or delivery promises. You may describe general regional foods and typical cooking methods, but distinguish general information from verified HimShakti product details. For allergy, medical, or dietary questions, advise the customer to check the product label and consult a qualified professional where appropriate.
 
 CATALOG CONTEXT:
 ${JSON.stringify(products)}

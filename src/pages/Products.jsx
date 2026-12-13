@@ -3,12 +3,15 @@ import { motion } from 'framer-motion';
 import ErrorState from '../components/ErrorState';
 import Loader from '../components/Loader';
 import ProductCard from '../components/ProductCard';
+import CartSnackbar from '../components/CartSnackbar';
 import useApiResource from '../hooks/useApiResource';
-import { buildWhatsAppLink } from '../utils/whatsapp';
+import useCart from '../hooks/useCart';
 
 export default function Products() {
   const { data: products, isLoading, error, refetch } = useApiResource('/public/products', []);
   const [quantities, setQuantities] = useState({});
+  const { addItem, items, itemCount, removeItem, updateQuantity: updateCartQuantity } = useCart();
+  const [lastAddedProduct, setLastAddedProduct] = useState('');
 
   useEffect(() => {
     setQuantities((previous) =>
@@ -16,21 +19,28 @@ export default function Products() {
     );
   }, [products]);
 
-  const updateQuantity = (id, delta) => {
+  const updateQuantity = (product, delta) => {
+    const cartItem = items.find((item) => item.id === product.id);
+    if (cartItem) {
+      const nextQuantity = cartItem.quantity + delta;
+      if (nextQuantity <= 0) removeItem(product.id);
+      else updateCartQuantity(product.id, nextQuantity);
+      return;
+    }
     setQuantities((previous) => ({
       ...previous,
-      [id]: Math.max(1, (previous[id] ?? 1) + delta),
+      [product.id]: Math.max(1, (previous[product.id] ?? 1) + delta),
     }));
   };
 
   const orderProduct = (product) => {
+    if (items.some((item) => item.id === product.id)) {
+      setLastAddedProduct(product.name);
+      return;
+    }
     const quantity = quantities[product.id] ?? 1;
-    const link = buildWhatsAppLink({
-      productName: product.name,
-      quantity,
-      address: '',
-    });
-    window.open(link, '_blank', 'noopener,noreferrer');
+    addItem(product, quantity);
+    setLastAddedProduct(product.name);
   };
 
   if (isLoading) {
@@ -58,11 +68,11 @@ export default function Products() {
       >
         <p className="subtle-label">Customer Catalog</p>
         <h1 className="mt-3 font-display text-4xl text-primary md:text-5xl">
-          Explore HimShakti products ready for direct WhatsApp ordering.
+          Explore HimShakti products and build your order.
         </h1>
         <p className="mt-4 max-w-3xl text-base leading-8 text-ink/72">
           This public catalog is designed for customers only. It focuses on discovery, product trust,
-          quantity selection, and quick conversion into direct HimShakti conversations.
+          quantity selection, a verified total, and a clear checkout before the order reaches HimShakti.
         </p>
       </motion.section>
 
@@ -71,15 +81,17 @@ export default function Products() {
           {products.map((product) => (
             <ProductCard
               key={product.id}
-              onDecrease={() => updateQuantity(product.id, -1)}
-              onIncrease={() => updateQuantity(product.id, 1)}
+              onDecrease={() => updateQuantity(product, -1)}
+              onIncrease={() => updateQuantity(product, 1)}
               onOrder={() => orderProduct(product)}
               product={product}
-              quantity={quantities[product.id] ?? 1}
+              quantity={items.find((item) => item.id === product.id)?.quantity ?? quantities[product.id] ?? 1}
+              isInCart={items.some((item) => item.id === product.id)}
             />
           ))}
         </div>}
       </section>
+      <CartSnackbar itemCount={itemCount} onDismiss={() => setLastAddedProduct('')} productName={lastAddedProduct} />
     </div>
   );
 }

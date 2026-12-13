@@ -6,7 +6,7 @@ import Button from '../components/Button';
 import { setAuthToken } from '../lib/adminAuth';
 import { apiRequest, API_BASE_URL } from '../lib/api';
 
-export default function Login() {
+export default function Login({ adminOnly = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const redirectTo = location.state?.from?.pathname;
@@ -33,6 +33,10 @@ export default function Login() {
         body: JSON.stringify(formState),
       });
 
+      if (adminOnly && response.data.user.role !== 'admin') {
+        throw new Error('This account is not authorized for the admin panel.');
+      }
+
       setAuthToken(response.data.token);
       navigate(redirectTo || (response.data.user.role === 'admin' ? '/admin/dashboard' : '/dashboard'), { replace: true });
     } catch (requestError) {
@@ -49,10 +53,10 @@ export default function Login() {
           <div className="grid h-14 w-14 place-items-center rounded-2xl bg-primary text-2xl text-white shadow-lg shadow-primary/20">
             <FiLock />
           </div>
-          <p className="subtle-label mt-6">HimShakti Secure Access</p>
-          <h1 className="mt-2 font-display text-4xl text-primary">Login</h1>
+          <p className="subtle-label mt-6">HimShakti {adminOnly ? 'Admin' : 'Secure'} Access</p>
+          <h1 className="mt-2 font-display text-4xl text-primary">{adminOnly ? 'Admin login' : 'Login'}</h1>
           <p className="mt-3 text-sm leading-6 text-ink/70">
-            Sign in to access dashboard, inventory, packaging, and growth tools.
+            {adminOnly ? 'Use the owner administrator credentials to access order fulfilment and management tools.' : 'Sign in to access dashboard, inventory, packaging, and growth tools.'}
           </p>
 
           {error ? (
@@ -63,13 +67,13 @@ export default function Login() {
 
           <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
             <label className="block">
-              <span className="mb-2 block text-sm font-semibold text-primary">Email</span>
+              <span className="mb-2 block text-sm font-semibold text-primary">{adminOnly ? 'Admin ID' : 'Email'}</span>
               <input
-                autoComplete="email"
+                autoComplete={adminOnly ? 'username' : 'email'}
                 className="auth-input w-full rounded-[22px] border border-primary/10 bg-mist px-4 py-3 text-sm text-ink placeholder:text-ink/50 outline-none transition focus:border-primary/25 focus:bg-white"
                 onChange={(event) => setFormState((current) => ({ ...current, email: event.target.value }))}
                 required
-                type="email"
+                type={adminOnly ? 'text' : 'email'}
                 value={formState.email}
               />
             </label>
@@ -90,6 +94,7 @@ export default function Login() {
           </form>
 
           <div className="mt-4 grid gap-3">
+            {!adminOnly ? <>
             <Button
               className="w-full"
               onClick={() => {
@@ -106,6 +111,7 @@ export default function Login() {
                 Create an account
               </Link>
             </p>
+            </> : null}
           </div>
         </section>
       </div>

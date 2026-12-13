@@ -20,6 +20,8 @@ const Inventory = lazy(() => import('./pages/Inventory'));
 const Generator = lazy(() => import('./pages/Generator'));
 const Packaging = lazy(() => import('./pages/Packaging'));
 const Economics = lazy(() => import('./pages/Economics'));
+const Checkout = lazy(() => import('./pages/Checkout'));
+const AdminOrders = lazy(() => import('./pages/AdminOrders'));
 
 function NotFound() {
   return (
@@ -40,6 +42,7 @@ export default function App() {
       <Route path="/" element={<CustomerLayout />}>
         <Route index element={<Home />} />
         <Route path="products" element={<Products />} />
+        <Route path="checkout" element={<Checkout />} />
         <Route path="product/:id" element={<Navigate replace to="/products" />} />
         <Route path="contact" element={<Contact />} />
       </Route>
@@ -62,6 +65,7 @@ export default function App() {
         <Route path="ai-generator" element={<Generator />} />
         <Route path="packaging" element={<Packaging />} />
         <Route path="economics" element={<Economics />} />
+        <Route path="orders" element={<AdminOrders />} />
         <Route path="users" element={<Navigate replace to="/admin/dashboard" />} />
       </Route>
       <Route element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>

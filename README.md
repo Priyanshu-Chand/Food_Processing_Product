@@ -55,6 +55,38 @@ Dashboard, inventory, packaging, AI samples, and write operations for products a
 
 Registration and login are validated with `express-validator` and rate-limited to 5 requests per 15 minutes per IP.
 
+## Orders, invoices, and free delivery channels
+
+Customer checkout is public; it does not require an account. The backend validates quantities, loads the current products from MongoDB, calculates every line total and the final total itself, then saves the invoice in the `Order` collection. Browser-submitted prices and totals are ignored. Only an authenticated admin can read the fulfilment queue or change an order status.
+
+Set these backend environment variables to enable the final delivery channels:
+
+```env
+BUSINESS_WHATSAPP_NUMBER=919999999999
+BUSINESS_UPI_ID=your-business@upi
+OWNER_EMAIL=owner@example.com
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=465
+SMTP_SECURE=true
+SMTP_USER=your-gmail-address@gmail.com
+SMTP_PASS=your-16-character-google-app-password
+SMTP_FROM=HimShakti Orders <your-gmail-address@gmail.com>
+```
+
+Gmail SMTP and the Nodemailer package are free for low-volume transactional mail. Turn on two-step verification for the sending Gmail account and create a Google **App Password**; never use or share the normal Gmail password. Add these values only in `backend/.env` locally and the backend host's encrypted environment-variable screen—do not commit them or paste them in chat.
+
+## Product photos
+
+The admin Product Catalog includes **Find safe photo** for one product and **Add safe photos** for existing products without a photo. This is an optional Unsplash integration and requires a free developer access key kept only on the backend:
+
+```env
+UNSPLASH_ACCESS_KEY=your-unsplash-access-key
+```
+
+Photo suggestions are requested server-side with the provider's high content filter and are attributed on the product card. Catalog text containing adult or sexual terms is rejected by the API. An admin can instead paste an approved HTTPS image URL and review every photo before publishing.
+
+After checkout, the customer explicitly opens a prefilled WhatsApp message containing the complete invoice, delivery address, and preparation list for the owner. This user-confirmed handoff is free. WhatsApp does not provide free server-side automatic sending, so the app must not claim that it can send a message automatically without a paid WhatsApp Business provider.
+
 ## Google OAuth Setup
 
 Create Google OAuth credentials in Google Cloud Console and add this redirect URI:
@@ -75,6 +107,12 @@ npm run dev
 ```
 
 The frontend uses `VITE_API_URL` for deployed environments. For local development, copy `.env.development.example` to `.env.development` and configure `VITE_DEV_API_TARGET` so Vite proxies `/api` to the backend.
+
+## Deployment
+
+Deploy `backend/` as a Node web service (the included `render.yaml` is ready for Render). Configure `MONGO_URI`, `JWT_SECRET`, `FRONTEND_ORIGIN`, `GEMINI_API_KEY`, and the Google OAuth variables in the backend host. Set `FRONTEND_ORIGIN` to the exact deployed frontend URL, without a trailing slash.
+
+Deploy the repository root to Vercel. Before building, set `VITE_API_URL` to the deployed backend URL with `/api` appended, for example `https://your-api.onrender.com/api`. Vite embeds this value at build time, so redeploy the frontend after changing it. The included `vercel.json` makes React Router deep links resolve to the app.
 
 ## Database Schema
 
@@ -129,6 +167,19 @@ Stores local and Google OAuth users for authenticated access.
 - `provider`
 - `timestamps`
 
+### Order
+
+Stores a server-calculated invoice and fulfilment state.
+
+- `invoiceNumber`
+- `customer` (name, phone, email, address)
+- `items` (product snapshot, quantity, verified price, line total)
+- `totalAmount`
+- `paymentMethod` (`cod` or `upi`)
+- `paymentStatus`
+- `orderStatus`
+- `timestamps`
+
 ## Schema Diagram
 
 ```text
@@ -179,6 +230,9 @@ On startup, the backend checks the Product, RawMaterial, and FinishedGood collec
 - `GET /api/ai-samples`
 - `POST /api/ai/product-description` (authenticated; accepts `productName`, `ingredients`, `weight`, `features`, and `tone`)
 - `POST /api/ai/chat` (public, rate-limited; accepts a `question` and answers in English and Hindi using the product catalog)
+- `POST /api/orders` (public, rate-limited; creates a server-calculated invoice)
+- `GET /api/admin/orders` (admin only)
+- `PATCH /api/admin/orders/:id/status` (admin only)
 
 ## Database Schema
 

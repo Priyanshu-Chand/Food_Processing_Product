@@ -20,6 +20,10 @@ const productTemplate = {
   highlights: '',
   tone: 'Premium',
   imageGradient: 'from-[#2D6A4F] via-[#7EA172] to-[#E2B870]',
+  imageUrl: '',
+  imageAlt: '',
+  imageSearchQuery: '',
+  imageAttribution: {},
   description: '',
 };
 
@@ -34,6 +38,8 @@ const productFields = [
   ['highlights', 'Highlights', 'text'],
   ['tone', 'Tone', 'text'],
   ['imageGradient', 'Image Gradient', 'text'],
+  ['imageUrl', 'Approved product image URL (optional)', 'url', false],
+  ['imageSearchQuery', 'Image search phrase (optional)', 'text', false],
   ['description', 'Description', 'textarea'],
 ];
 
@@ -48,6 +54,10 @@ const toFormState = (product) => ({
   highlights: Array.isArray(product.highlights) ? product.highlights.join(', ') : '',
   tone: product.tone ?? 'Premium',
   imageGradient: product.imageGradient ?? productTemplate.imageGradient,
+  imageUrl: product.imageUrl ?? '',
+  imageAlt: product.imageAlt ?? '',
+  imageSearchQuery: product.imageSearchQuery ?? '',
+  imageAttribution: product.imageAttribution ?? {},
   description: product.description ?? '',
 });
 
@@ -60,11 +70,11 @@ const toPayload = (formState) => ({
     .filter(Boolean),
 });
 
-function ProductForm({ formState, isSaving, onSubmit, setFormState }) {
+function ProductForm({ formState, isFindingImage, isSaving, onFindImage, onSubmit, setFormState }) {
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
       <div className="grid gap-4 md:grid-cols-2">
-        {productFields.map(([key, label, type]) => (
+        {productFields.map(([key, label, type, required = true]) => (
           <label
             className={key === 'tagline' || key === 'imageGradient' || key === 'description' ? 'md:col-span-2' : ''}
             key={key}
@@ -79,7 +89,7 @@ function ProductForm({ formState, isSaving, onSubmit, setFormState }) {
                     [key]: event.target.value,
                   }))
                 }
-                required
+                required={required}
                 value={formState[key]}
               />
             ) : (
@@ -91,13 +101,23 @@ function ProductForm({ formState, isSaving, onSubmit, setFormState }) {
                     [key]: type === 'number' ? Number(event.target.value) : event.target.value,
                   }))
                 }
-                required
+                required={required}
                 type={type}
                 value={formState[key]}
               />
             )}
           </label>
         ))}
+      </div>
+      <div className="rounded-2xl border border-primary/10 bg-mist p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-semibold text-primary">Safe product photo</p>
+            <p className="mt-1 text-xs leading-5 text-ink/65">Finds one landscape food image with a high content-safety filter. You may also paste an approved HTTPS image URL above.</p>
+          </div>
+          <Button disabled={isFindingImage || !formState.name.trim() || !formState.category.trim()} onClick={onFindImage} type="button" variant="secondary">{isFindingImage ? 'Finding photo...' : 'Find safe photo'}</Button>
+        </div>
+        {formState.imageUrl ? <div className="mt-4 flex items-center gap-3"><img alt={formState.imageAlt || 'Product preview'} className="h-16 w-24 rounded-xl object-cover" src={formState.imageUrl} /><p className="text-xs text-ink/65">{formState.imageAttribution?.photographer ? `Photo by ${formState.imageAttribution.photographer}` : 'Owner-approved product photo'}</p></div> : null}
       </div>
       <p className="text-xs leading-6 text-ink/60">Enter highlights as comma-separated values.</p>
       <div className="flex justify-end">
@@ -114,6 +134,8 @@ export default function AdminProducts() {
   const [searchTerm, setSearchTerm] = useState('');
   const [mutationError, setMutationError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [isFindingImage, setIsFindingImage] = useState(false);
+  const [isBackfillingImages, setIsBackfillingImages] = useState(false);
   const [modalState, setModalState] = useState({
     isOpen: false,
     mode: 'create',
@@ -197,6 +219,39 @@ export default function AdminProducts() {
     }
   };
 
+  const findImage = async () => {
+    try {
+      setIsFindingImage(true);
+      setMutationError('');
+      const response = await apiRequest('/products/suggest-image', {
+        auth: true,
+        method: 'POST',
+        body: JSON.stringify({ name: formState.name, category: formState.category, imageSearchQuery: formState.imageSearchQuery }),
+      });
+      setFormState((current) => ({ ...current, ...response.data }));
+    } catch (requestError) {
+      setMutationError(requestError.message);
+    } finally {
+      setIsFindingImage(false);
+    }
+  };
+
+  const populateMissingImages = async () => {
+    try {
+      setIsBackfillingImages(true);
+      setMutationError('');
+      const response = await apiRequest('/products/backfill-images', { auth: true, method: 'POST' });
+      await refetch();
+      if (response.data.failures?.length) {
+        setMutationError(`Added ${response.data.updatedCount} photos. No approved result was found for: ${response.data.failures.join(', ')}.`);
+      }
+    } catch (requestError) {
+      setMutationError(requestError.message);
+    } finally {
+      setIsBackfillingImages(false);
+    }
+  };
+
   const deleteProduct = async (productId) => {
     if (!window.confirm('Delete this product?')) {
       return;
@@ -264,6 +319,7 @@ export default function AdminProducts() {
               <FiPlus />
               Add Product
             </Button>
+            <Button disabled={isBackfillingImages} onClick={populateMissingImages} variant="secondary">{isBackfillingImages ? 'Finding photos...' : 'Add safe photos'}</Button>
             <Button onClick={refetch} variant="secondary">Refresh Catalog</Button>
           </div>
         </div>
@@ -332,7 +388,9 @@ export default function AdminProducts() {
       >
         <ProductForm
           formState={formState}
+          isFindingImage={isFindingImage}
           isSaving={isSaving}
+          onFindImage={findImage}
           onSubmit={saveProduct}
           setFormState={setFormState}
         />

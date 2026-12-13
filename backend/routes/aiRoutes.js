@@ -20,6 +20,7 @@ const chatLimiter = rateLimit({
 });
 
 router.post('/product-description', verifyToken, createProductDescription);
-router.post('/chat', verifyToken, chatLimiter, answerProductQuestion);
+// Customer-facing food questions are intentionally public; rate limiting protects the AI provider.
+router.post('/chat', chatLimiter, answerProductQuestion);
 
 export default router;
