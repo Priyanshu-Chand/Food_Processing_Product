@@ -969,6 +969,12 @@ app.use((error, _req, res, _next) => {
     return;
   }
 
+  console.error('[API ERROR]', {
+    statusCode: error.statusCode,
+    message: error.message,
+    stack: error.stack,
+  });
+
   const statusCode = error.statusCode || 500;
   const message = statusCode >= 500 ? 'Internal server error.' : error.message || 'Request failed.';
 
